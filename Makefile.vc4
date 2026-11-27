@@ -1,0 +1,36 @@
+NDK_BUILD ?= $(HOME)/android-ndk-r10e/ndk-build
+ANDROID_JAR ?= $(HOME)/ace-lafleur-ballpark/android-10.jar
+KEYSTORE ?= $(HOME)/.android/debug.keystore
+AAPT := $(shell command -v aapt 2>/dev/null || find /opt $(HOME)/Android -name aapt 2>/dev/null | head -n 1)
+ZIPALIGN := $(shell command -v zipalign 2>/dev/null || find /opt $(HOME)/Android -name zipalign 2>/dev/null | head -n 1)
+APKSIGNER := $(shell command -v apksigner 2>/dev/null || find /opt $(HOME)/Android -name apksigner 2>/dev/null | head -n 1)
+D8 := $(shell command -v d8 2>/dev/null || find /opt $(HOME)/Android -name d8 2>/dev/null | head -n 1)
+
+APK := OpenLura-VC-IV.apk
+
+.PHONY: all install clean libs/armeabi/libopenlura_vc4.so
+
+all: $(APK)
+
+libs/armeabi/libopenlura_vc4.so:
+	$(NDK_BUILD) -j$(shell nproc)
+
+$(APK): libs/armeabi/libopenlura_vc4.so AndroidManifest.xml java/org/openlura/vc4/LuraWidgetProvider.java
+	@rm -rf build_apk build_java u.apk a.apk $(APK) $(APK).idsig
+	@mkdir -p build_java/gen build_java/classes build_java/dex build_apk/lib/armeabi
+	$(AAPT) package -f -m -J build_java/gen -M AndroidManifest.xml -S res -I $(ANDROID_JAR) -F u.apk
+	javac -source 8 -target 8 -bootclasspath $(ANDROID_JAR) -d build_java/classes build_java/gen/org/openlura/vc4/R.java java/org/openlura/vc4/LuraWidgetProvider.java
+	$(D8) --min-api 10 --output build_java/dex $$(find build_java/classes -name '*.class')
+	@cp build_java/dex/classes.dex build_apk/
+	@cp libs/armeabi/libopenlura_vc4.so build_apk/lib/armeabi/
+	@(cd build_apk && $(AAPT) add ../u.apk classes.dex lib/armeabi/libopenlura_vc4.so)
+	$(ZIPALIGN) -f 4 u.apk a.apk
+	$(APKSIGNER) sign --ks $(KEYSTORE) --ks-pass pass:android --ks-key-alias androiddebugkey --key-pass pass:android --min-sdk-version 10 --v1-signing-enabled true --v2-signing-enabled false --v3-signing-enabled false --out $(APK) a.apk
+	@rm -rf build_apk build_java u.apk a.apk $(APK).idsig
+
+install: $(APK)
+	adb install -r $(APK)
+
+clean:
+	$(NDK_BUILD) clean
+	rm -rf build_apk build_java u.apk a.apk $(APK) $(APK).idsig

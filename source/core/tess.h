@@ -1,0 +1,72 @@
+/* tess.h — geometry toolkit: the replacement for the SVG rasterizer.
+ *
+ * SVG feature            -> GX technique
+ * ---------------------     -------------------------------------------------
+ * stroke, round cap/join  -> ribbon TRIANGLE_STRIP + join/cap TRIANGLE_FANs
+ * fill (closed path)      -> TRIANGLE_FAN from interior point
+ * <radialGradient> (CSS   -> concentric TRIANGLE_FAN/STRIP rings with
+ *  aura/blush stops)         per-vertex RGBA (stop alphas baked in) — the
+ *                            Flipper's color interpolation does the gradient
+ * Catmull-Rom smoothing   -> cubic bezier sampling (same control-point math
+ *  (smoothClosed/Open)       as face.js: c1 = p1+(p2-p0)/6, c2 = p2-(p3-p1)/6)
+ */
+#pragma once
+#include <cmath>
+#include "scene.h"
+
+namespace lura {
+
+struct Vec2 { float x, y; };
+inline Vec2 v2(float x, float y) { return {x, y}; }
+inline Vec2 vadd(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
+inline Vec2 vsub(Vec2 a, Vec2 b) { return {a.x - b.x, a.y - b.y}; }
+inline Vec2 vmul(Vec2 a, float k) { return {a.x * k, a.y * k}; }
+inline float vlen(Vec2 a) { return sqrtf(a.x * a.x + a.y * a.y); }
+inline Vec2 vnorm(Vec2 a) { float l = vlen(a); return l > 1e-9f ? vmul(a, 1 / l) : v2(0, 0); }
+
+// 2D affine transform (SVG translate/rotate/scale semantics, degrees, y-down)
+struct Mat2 { float a, b, c, d, tx, ty; };  // [a c tx; b d ty]
+Mat2 matIdentity();
+Mat2 matMul(const Mat2& m, const Mat2& n);   // m ∘ n (m applied after n)
+Mat2 matTranslate(float x, float y);
+Mat2 matRotateDeg(float deg);
+Mat2 matScale(float sx, float sy);
+Vec2 matApply(const Mat2& m, Vec2 p);
+
+// --------------------------------------------------------------- splines
+// Sample the closed Catmull-Rom contour exactly like smoothClosed() in JS:
+// n input points -> out (n*SUB cubic samples, closed). Returns count.
+int sampleClosedCR(const Vec2* pts, int n, Vec2* out, int sub = 4);
+// smoothOpen(): n points -> ((n-1)*sub + 1) samples.
+int sampleOpenCR(const Vec2* pts, int n, Vec2* out, int sub = 4);
+// Single cubic bezier p0..p3 sampled (0,1].
+void sampleCubic(Vec2 p0, Vec2 c1, Vec2 c2, Vec2 p1, int steps, Vec2* out, int& oi);
+// Quadratic (lashes): M root Q ctrl tip.
+int sampleQuad(Vec2 p0, Vec2 c1, Vec2 p1, int steps, Vec2* out);
+
+// --------------------------------------------------------------- strokes
+// Polyline stroke with round caps (open) / round joins, width w.
+// Emits TRIANGLE_STRIP ribbons + TRIANGLE_FAN caps/joins into the scene.
+void strokePath(Scene& s, const Vec2* pts, int n, bool closed, float w, RGBA col);
+
+// Convenience: stroke a pre-sampled shape (ShapeId from lura_shapes.h),
+// transformed by m, width scaled by `wScale` (SVG transform scales strokes).
+void strokeShape(Scene& s, int shapeId, const Mat2& m, RGBA col, float wScale = 1.0f);
+// Fill a shape's subpaths (fan from interior point), transformed.
+void fillShape(Scene& s, int shapeId, const Mat2& m, RGBA col);
+
+// Fill the region between two x-aligned curves (mouth interior):
+// top[0..n-1] left→right, bot[0..n-1] left→right. Emits a TRIANGLE_STRIP.
+void fillBetween(Scene& s, const Vec2* top, const Vec2* bot, int n, RGBA col);
+
+// --------------------------------------------------------------- gradients
+struct GradStop { float t, a; };  // offset 0..1, alpha 0..1
+// Radial gradient ellipse (SVG radialGradient + CSS stop-opacities) rendered
+// as rings of Gouraud-colored triangles — hardware-interpolated gradient.
+void radialGradient(Scene& s, float cx, float cy, float rx, float ry,
+                    RGBA color, const GradStop* stops, int nStops,
+                    float opacity, int rings = 12, int segs = 40);
+
+float gradAlpha(const GradStop* stops, int n, float t);
+
+} // namespace lura

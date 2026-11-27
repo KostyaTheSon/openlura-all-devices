@@ -1,0 +1,14 @@
+build/
+build_java/
+obj/
+libs/
+*.o
+*.d
+*.so
+*.a
+*.elf
+*.dol
+*.map
+*.idsig
+u.apk
+a.apk
