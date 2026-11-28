@@ -1,69 +1,74 @@
-# OpenLura for All Devices (`GT-S5830i` VideoCore IV & PC GLFW OpenGL)
+<div align="center">
 
-A multi-target C++11 / C++17 port of **OpenLura** built around a clean, shim-free core (`source/core/`) with dedicated rendering and UI backends for each platform:
+# OpenLura for All Devices
 
-* **Samsung Galaxy Ace `GT-S5830i` (`Makefile.vc4` → `OpenLura-VC-IV.apk`):** Hardware-sympathetic **OpenGL ES 2.0** port engineered for the `Broadcom BCM21553 ThunderbirdEDN31` platform (Android 2.3.6, `NativeActivity`) at native **320×480** resolution (`500–800 RAW FPS`, ~206 KB APK).
-* **PC Desktop (`Makefile.pc_gl` → `openlura_pc_gl`):** Native **GLFW + OpenGL** build with 4× MSAA, adaptive desktop face scaling, custom desktop HUD, and keyboard/mouse controls.
+**Hardware-Sympathetic Vector Face & Spring-Physics Engine — from 120 MHz Broadcom VideoCore IV (2011) to Modern Desktop OpenGL**
+
+[![Language](https://shields.io)](#architecture--benchmarks)
+[![GPU](https://shields.io)](#architecture--benchmarks)
+[![Performance](https://shields.io)](#architecture--benchmarks)
+[![Desktop FPS](https://shields.io)](#architecture--benchmarks)
+[![Emotions](https://shields.io)](#features)
+[![APK Size](https://shields.io)](#building)
+
+[English](README.md) | [Русский](README_RU.md)
+
+</div>
 
 ---
 
-## Verified Target Hardware & GLES Driver (`GT-S5830i`)
+## Showcase
 
-### `/proc/cpuinfo`
-```text
-Processor       : ARMv6-compatible processor rev 5 (v6l)
-BogoMIPS        : 832.90
-Features        : swp half thumb fastmult vfp edsp java
-CPU implementer : 0x41
-CPU architecture: 6TEJ
-CPU variant     : 0x1
-CPU part        : 0xb36
-CPU revision    : 5
+> *Tip: Drop your screenshots into `docs/preview_pc.png` and `docs/preview_vc4.png` (captured via `adb shell screencap` or camera) to display them side-by-side here!*
 
-Hardware        : BCM21553 ThunderbirdEDN31 platform
+| Desktop OpenGL (`GLFW + 4× MSAA`) | Samsung Galaxy Ace `GT-S5830i` (`VideoCore IV`) |
+| :---: | :---: |
+| ![PC OpenGL Preview](docs/preview_pc.png) | ![Galaxy Ace VC4 Preview](docs/preview_vc4.png) |
+
+---
+
+## Features
+
+* **Zero-Shim Multi-Target Core (`source/core/`):** Pure C++11 / C++17 spring-physics simulation, quadratic Bézier curve tessellator, analytical radial gradients, embedded bitmap font, and a unified vertex display list (`~3,400` vertices per frame) compiled with `-Wall -Wextra -Wunused` and zero warnings.
+* **52 Full Expressions (`1/52` – `52/52`):** Complete spring-interpolated emotion roulette—including custom **`ФУМО` (`fumo`)** and **`БОИТСЯ` (`fearing`)**, closed 10-corner star strokes, smoothed eye corners, and 19-shape particle emitters.
+* **Broadcom VideoCore IV QPU Port (`OpenLura-VC-IV.apk`):** Tailored for the **Samsung Galaxy Ace `GT-S5830i`** (`BCM21553`, 832 MHz ARM1136JF-S without NEON, cut-down 120 MHz 1-slice / 2-QPU / 1-TMU VideoCore IV). Evaluates geometry directly across 32 `FP32` SIMD lanes in **3 `glDrawArrays` calls** with **0 texture fetches**, hitting **500–800 RAW FPS** in a **~206 KB** signed APK (`Android 2.3.3+`, API 10).
+* **2× Supersampled Home-Screen Widget (`LuraWidgetProvider`):** Interactive Android widget cycling through all **52 emotions** on tap, rasterized at `2×` resolution with tent-filter downsampling for crisp anti-aliased edges.
+* **Native Desktop OpenGL Port (`openlura_pc_gl`):** Standalone **GLFW + OpenGL** build with `4× MSAA`, uncapped throughput (**6,400+ FPS**), human-readable `8 Hz` FPS averaging, and a dedicated desktop HUD.
+
+---
+
+## Architecture & Benchmarks
+
+| Target Device | SoC / GPU Hardware | Graphics API | Draw Calls / Frame | Textures | Measured Speed |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Samsung Galaxy Ace `GT-S5830i`** (2011) | Broadcom `BCM21553` (`ARM11` 832 MHz + `VideoCore IV` 2-QPU @ 120 MHz, `1.92 GFLOPS`) | OpenGL ES 2.0 (`TBDR` + `FP32` QPU) | **3** | **0** | **500–800 RAW FPS** |
+| **Desktop Linux PC** | Modern x86_64 CPU + OpenGL GPU | Desktop OpenGL + `GLFW` (`4× MSAA`) | **3** | **0** | **6,400+ FPS** |
+
+---
+
+## Controls
+
+| Action | PC Desktop (`openlura_pc_gl`) | Galaxy Ace `GT-S5830i` (`OpenLura-VC-IV.apk`) |
+| :--- | :--- | :--- |
+| **Previous / Next Emotion** | `Left` / `Right` Arrow keys or `<` / `>` buttons | Tap `<` / `>` HUD buttons or swipe horizontally |
+| **Toggle `AUTO` / `MANUAL`** | `Space` key or `AUTO` / `N/52` badge | Tap `AUTO` / `N/52` HUD badge |
+| **Speak / React / Dizzy** | `1` (Speak), `2` (React), `S` (Shake Dizzy) | Tap `SPEAK` / `REACT` buttons or shake phone |
+| **Pet / Drag Eyes** | Click & drag anywhere on face | Touch & drag anywhere on screen |
+| **Home-Screen Widget** | — | Tap widget to cycle all **52 emotions** |
+
+---
+
+## Building
+
+### 1. PC Desktop (`GLFW + OpenGL`)
+```sh
+make -f Makefile.pc_gl -j\$(nproc)
+./openlura_pc_gl
 ```
 
-### `glGetString(...)` Output
-```text
-GL_VENDOR   : Broadcom
-GL_RENDERER : VideoCore IV HW
-GL_VERSION  : OpenGL ES 2.0
-Viewport    : 320x480 (native 1:1, 640x960 / 960x640 UI projection)
-```
-
-* **CPU:** 832 MHz ARM1136J-S (`0xb36` r1p5, single-core in-order, VFPv2, Jazelle, **no NEON**, 16 KB I-Cache / 16 KB D-Cache)
-* **GPU:** Broadcom VideoCore IV (**1 slice, 2 QPUs, 1 TMU** — 32 SIMD `FP32` lanes with dual-issue `add + mul` ALUs & hardware `SFU`, `1.92 GFLOPS` @ 120 MHz)
-* **Architecture:** Tile-Based Deferred Renderer (`TBDR` — `VCM/VCD` → `VPM` → `QPU` → `PTB` → on-chip `TLB`)
-
----
-
-## Architecture & Platform-Specific Optimizations
-
-1. **Shim-Free Shared Core (`source/core/`):**
-   * Houses the spring-physics animation engine, **all 52 expressions (`1/52` – `52/52` interactive roulette, including custom `fumo` / `ФУМО`, `fearing` / `БОИТСЯ`)**, closed 10-corner star strokes, smoothed eye corners, and build-isolated UI layouts (`#ifdef OPENLURA_VC4`).
-2. **VideoCore IV QPU Batch Pipeline (`source/vc4/`):**
-   * **Batched QPU Quadratic Béziers (`kQuadVS`):** Evaluates all eyebrow and eyelash curves + round end-caps on the **2 QPUs** in **1 `glDrawArrays` call**.
-   * **Batched Analytical Radial Gradients (`kRadVS`):** Renders aura and cheek blush ellipses in `FP32` in **1 `glDrawArrays` call** with **0 texture fetches**.
-   * **QPU Particle Kinematics (`kPartVS`):** Computes gravity, wave sway, orbital motion, rotation, and birth/fade curves for all 19 particle shapes in **1 `glDrawArrays` call** with early `PTB` clip-space culling.
-   * **Home-Screen Widget (`LuraWidgetProvider`):** `2×` supersampled (`160×160 → 80×80`) software-rasterized `AppWidgetProvider`.
-3. **PC Desktop GLFW Backend (`source/pc_gl/`):**
-   * Cross-platform **GLFW + OpenGL 2.1+** context with 4× MSAA, desktop shortcut bar (`←/→`, `Space`, `1`, `2`, `S` / cursor shake, drag to pet), and proportional window scaling.
-
----
-
-## Building & Running
-
-### 1. Android / VideoCore IV (`GT-S5830i`)
-Requires **Android NDK `r10e`** (API 10, `armeabi`) and `aapt` / `d8` / `apksigner`:
-```zsh
+### 2. Android 2.3.3+ / Broadcom VideoCore IV (`GT-S5830i`)
+Requires Android NDK (`r10e` or compatible `armeabi` toolchain) and Android SDK build-tools (`aapt`, `d8`, `zipalign`, `apksigner`):
+```sh
 make -f Makefile.vc4 OpenLura-VC-IV.apk
 adb -d install -r OpenLura-VC-IV.apk
-adb -d shell am start -n org.openlura.vc4/android.app.NativeActivity
-```
-
-### 2. PC Desktop (`GLFW + OpenGL`)
-Requires `g++`, `glfw3`, and `OpenGL`:
-```zsh
-make -f Makefile.pc_gl -j$(nproc)
-./openlura_pc_gl
 ```
