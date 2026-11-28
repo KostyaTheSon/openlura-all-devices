@@ -18,9 +18,6 @@
 ---
 
 ## Витрина
-
-> *Подсказка: положи скриншоты в `docs/preview_pc.png` и `docs/preview_vc4.png`, чтобы они отображались прямо в шапке репозитория на GitHub!*
-
 | Десктопный OpenGL (`GLFW + 4× MSAA`) | Samsung Galaxy Ace `GT-S5830i` (`VideoCore IV`) |
 | :---: | :---: |
 | ![PC OpenGL Preview](docs/preview_pc.png) | ![Galaxy Ace VC4 Preview](docs/preview_vc4.png) |
