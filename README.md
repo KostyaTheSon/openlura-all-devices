@@ -19,8 +19,6 @@
 
 ## Showcase
 
-> *Tip: Drop your screenshots into `docs/preview_pc.png` and `docs/preview_vc4.png` (captured via `adb shell screencap` or camera) to display them side-by-side here!*
-
 | Desktop OpenGL (`GLFW + 4× MSAA`) | Samsung Galaxy Ace `GT-S5830i` (`VideoCore IV`) |
 | :---: | :---: |
 | ![PC OpenGL Preview](docs/preview_pc.png) | ![Galaxy Ace VC4 Preview](docs/preview_vc4.png) |
@@ -50,10 +48,12 @@
 
 | Action | PC Desktop (`openlura_pc_gl`) | Galaxy Ace `GT-S5830i` (`OpenLura-VC-IV.apk`) |
 | :--- | :--- | :--- |
-| **Previous / Next Emotion** | `Left` / `Right` Arrow keys or `<` / `>` buttons | Tap `<` / `>` HUD buttons or swipe horizontally |
-| **Toggle `AUTO` / `MANUAL`** | `Space` key or `AUTO` / `N/52` badge | Tap `AUTO` / `N/52` HUD badge |
-| **Speak / React / Dizzy** | `1` (Speak), `2` (React), `S` (Shake Dizzy) | Tap `SPEAK` / `REACT` buttons or shake phone |
-| **Pet / Drag Eyes** | Click & drag anywhere on face | Touch & drag anywhere on screen |
+| **Previous / Next Emotion** | `Left` / `Right` Arrow keys or click left/right screen edges | Tap left/right screen edges (`<` / `>`) or swipe horizontally |
+| **Hop / Yawn Gestures** | `Up` / `Down` Arrow keys | Swipe vertically |
+| **Toggle `AUTO` / `MANUAL`** | `Space` key | Double-tap on face |
+| **Speak / Random Reaction** | `1` (Lip-sync speak), `2` (Random reaction) | Tap face to poke / react |
+| **Dizzy (`shaken`)** | `S` key or rapidly shake mouse cursor | Physically shake the phone (accelerometer) |
+| **Pet / Stroke / Eye Tracking** | Click & hold to pet, rub to stroke, move cursor for eyes | Touch & hold to pet, rub to stroke, drag for eyes |
 | **Home-Screen Widget** | — | Tap widget to cycle all **52 emotions** |
 
 ---
