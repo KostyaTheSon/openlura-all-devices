@@ -79,5 +79,6 @@ adb -d install -r OpenLura-VC-IV.apk
 Требуется Emscripten (`emsdk` с `em++` и `wasm-opt`), Node.js (`npx esbuild`), `uv` (`cryptography` + `lxml`) и сертификаты разработчика Samsung (`~/tizen-certs/author.p12` и `distributor.p12`, выпущенные под DUID телевизора):
 ```sh
 make -f Makefile.tizen
+# Упаковывает dist_tizen/ и подписывает OpenLura-Tizen5.wgt через sign_wgt.py (без установки Tizen Studio).
 # Установка OpenLura-Tizen5.wgt на ТВ через Apps2Samsung или sdb install OpenLura-Tizen5.wgt
 ```
