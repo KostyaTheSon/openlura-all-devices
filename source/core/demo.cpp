@@ -28,6 +28,8 @@ static const char* const EN_WORDS[EMO_COUNT] = {
 static const DemoEvent SCRIPT[] = {
   #ifdef OPENLURA_VC4
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — VC IV" },
+#elif defined(OPENLURA_TIZEN)
+  {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — TIZEN 5" },
 #else
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — DESKTOP GL" },
 #endif
@@ -77,6 +79,8 @@ static const char* const PHRASES[] = {
   "Привет! Как дела?",
   #ifdef OPENLURA_VC4
   "Я живу на VideoCore IV — рисую себя треугольниками!",
+#elif defined(OPENLURA_TIZEN)
+  "Я живу на Tizen 5 — рисую себя треугольниками!",
 #else
   "Я живу на OpenGL — рисую себя треугольниками!",
 #endif
@@ -125,6 +129,8 @@ void Demo::init(uint64_t seed, int w, int h) {
   t = 0; attract = true; scriptIdx = 0; idleInput = 0; quit = false;
   #ifdef OPENLURA_VC4
   capBig = "OPENLURA — VC IV"; capSmall = "VideoCore IV HW"; capAge = 0;
+#elif defined(OPENLURA_TIZEN)
+  capBig = "OPENLURA — TIZEN 5"; capSmall = "Samsung Tizen TV · WebGL"; capAge = 0;
 #else
   capBig = "OPENLURA — DESKTOP GL"; capSmall = "OpenGL · GLFW · 4x MSAA"; capAge = 0;
 #endif
@@ -306,6 +312,8 @@ void Demo::render(Scene& s) {
     snprintf(hudL, sizeof(hudL), "VC IV · %d FPS (RAW %d)", (int)(s_fpsSmooth + 0.5f), g_vc4RawFps);
   else
     snprintf(hudL, sizeof(hudL), "VC IV · %d FPS", (int)(s_fpsSmooth + 0.5f));
+#elif defined(OPENLURA_TIZEN)
+  snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #else
   snprintf(hudL, sizeof(hudL), "OpenLura · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #endif
@@ -327,6 +335,10 @@ void Demo::render(Scene& s) {
     drawText(s, big, "VideoCore IV Touch", cx, titleY, portrait ? 0.80f : 1.0f, c1);
     drawText(s, small, "tap — boop · double-tap — mode", cx, subY, portrait ? 0.78f : 0.9f, c2);
     drawText(s, small, "swipe < > — emotions · shake — dizzy", cx, subY + 26.0f, portrait ? 0.78f : 0.9f, c2);
+#elif defined(OPENLURA_TIZEN)
+    drawText(s, big, "OpenLura - Tizen 5", cx, titleY, 0.95f, c1);
+    drawText(s, small, "left/right — emotions · OK — auto/manual", cx, subY, 0.92f, c2);
+    drawText(s, small, "up/down — hop/yawn · play/blue — speak · red — dizzy", cx, subY + 26.0f, 0.92f, c2);
 #else
     drawText(s, big, "OpenLura Desktop GL", cx, titleY, 0.95f, c1);
     drawText(s, small, "click — boop · double-click — mode · drag — pet", cx, subY, 0.92f, c2);
@@ -352,8 +364,13 @@ void Demo::render(Scene& s) {
 #else
   drawText(s, big, "<", 54.0f, cy + 12.0f, 1.05f, hintL, true);
   drawText(s, big, ">", (float)screenW - 54.0f, cy + 12.0f, 1.05f, hintR, true);
+#ifdef OPENLURA_TIZEN
+  drawText(s, small, "Left/Right Emotion  ·  OK Auto/Manual  ·  Up/Down Hop/Yawn  ·  Play/Blue Speak  ·  Red Dizzy",
+           cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);
+#else
   drawText(s, small, "<- / -> Emotion  ·  Space Auto/Manual  ·  1 Speak  ·  2 React  ·  S / Shake Dizzy  ·  Drag Pet",
            cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);
+#endif
 #endif
   s_lastVerts = s.nVerts;
 }

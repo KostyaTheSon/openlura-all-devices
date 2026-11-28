@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>OpenLura - Tizen 5</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #0a0c14; overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100vw; height: 100vh;
+    outline: none;
+  }
+  #dbg {
+    position: fixed; top: 16px; left: 16px; right: 16px; z-index: 9999;
+    font: 22px/1.4 monospace; color: #ff5555; background: rgba(0,0,0,0.85);
+    padding: 16px; border: 2px solid #ff5555; white-space: pre-wrap; display: none;
+  }
+</style>
+</head>
+<body>
+<div id="dbg"></div>
+<canvas id="canvas" width="1920" height="1080" tabindex="0"></canvas>
+<script>
+(function() {
+  if (typeof globalThis === "undefined") { window.globalThis = window; }
+  if (typeof BigInt64Array === "undefined") { window.BigInt64Array = window.BigUint64Array = function() {}; }
+  var dbg = document.getElementById('dbg');
+  function fail(msg) {
+    dbg.style.display = 'block';
+    dbg.textContent += msg + '\n';
+  }
+  window.addEventListener('error', function(e) {
+    fail('ERR: ' + e.message + ' (' + (e.filename || '') + ':' + (e.lineno || '') + ')');
+  });
+  window.addEventListener('unhandledrejection', function(e) {
+    fail('PROMISE: ' + (e.reason && e.reason.stack ? e.reason.stack : e.reason));
+  });
+
+  var c = document.getElementById('canvas');
+  c.focus();
+
+  if (window.tizen && tizen.tvinputdevice) {
+    [
+      'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
+      'MediaPlayPause', 'MediaPlay', 'MediaPause',
+      'ChannelUp', 'ChannelDown', '0', '1', '2', '3'
+    ].forEach(function(k) {
+      try { tizen.tvinputdevice.registerKey(k); } catch (e) {}
+    });
+  }
+  window.addEventListener('keydown', function(e) {
+    if ((e.keyCode || e.which) === 10009) {
+      try { tizen.application.getCurrentApplication().exit(); } catch (err) {}
+    }
+  });
+
+  window.Module = {
+    canvas: c,
+    printErr: function(t) { fail('STDERR: ' + t); }
+  };
+})();
+</script>
+<script src="openlura.js"></script>
+</body>
+</html>

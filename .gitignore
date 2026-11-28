@@ -15,3 +15,6 @@ a.apk
 
 OpenLura-VC-IV.apk
 openlura_pc_gl
+*.p12
+dist_tizen/
+OpenLura-Tizen5.wgt

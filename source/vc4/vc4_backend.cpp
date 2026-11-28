@@ -178,7 +178,7 @@ Vc4Video vc4Init(ANativeWindow* window) {
 
   glGenBuffers(1, &s_vbo);
   glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
-  glBufferData(GL_ARRAY_BUFFER, SCENE_MAX_VERTS * sizeof(SceneVertex), nullptr, GL_STREAM_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, SCENE_MAX_VERTS * 2 * sizeof(SceneVertex), nullptr, GL_STREAM_DRAW);
 
   glGenBuffers(1, &s_iboQuads);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_iboQuads);
@@ -215,6 +215,8 @@ Vc4Video vc4Init(ANativeWindow* window) {
   return out;
 }
 
+static bool s_projDirty = true;
+
 void vc4Resize(int w, int h, int& outVirtW, int& outVirtH) {
   if (w <= 0 || h <= 0) return;
   s_w = w;
@@ -223,6 +225,7 @@ void vc4Resize(int w, int h, int& outVirtW, int& outVirtH) {
   outVirtW = s_virtW;
   outVirtH = s_virtH;
   glViewport(0, 0, s_w, s_h);
+  s_projDirty = true;
 }
 
 int g_vc4RawFps = 0;
@@ -244,6 +247,17 @@ void vc4SubmitScene(const Scene& s) {
   vc4TessFlushBack(s_virtW, s_virtH);
   if (s.nVerts == 0 || s.nPrims == 0) return;
 
+  if (s_projDirty) {
+    glUseProgram(s_progSolid);
+    setOrthoProj(s_uProjSolid, s_virtW, s_virtH);
+    glUseProgram(s_progText);
+    setOrthoProj(s_uProjText, s_virtW, s_virtH);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, s_texFont);
+    glUniform1i(s_uFontTex, 0);
+    s_projDirty = false;
+  }
+
   static int s_vboHalf = 0;
   s_vboHalf ^= 1;
   const uintptr_t baseOff = (uintptr_t)s_vboHalf * (uintptr_t)s.maxVerts * sizeof(SceneVertex);
@@ -253,41 +267,64 @@ void vc4SubmitScene(const Scene& s) {
   glEnableVertexAttribArray(0);
   glEnableVertexAttribArray(1);
   glEnableVertexAttribArray(2);
-  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)0);
-  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)8);
-  glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)16);
 
-  int activeMode = -1;
+  glUseProgram(s_progSolid);
+  glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 0));
+  glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 8));
+  glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(baseOff + 16));
+
+  uint32_t textFirstStart = 0;
+  uint32_t textTotalVerts = 0;
+  bool inTextBatch = false;
 
   for (uint32_t i = 0; i < s.nPrims; ++i) {
     const ScenePrim& p = s.prims[i];
     if (p.count == 0) continue;
 
     if (p.kind == PRIM_TEXT_QUADS) {
-      if (activeMode != 1) {
+      if (!inTextBatch) {
+        textFirstStart = p.start;
+        textTotalVerts = p.count;
+        inTextBatch = true;
+      } else if (p.start == textFirstStart + textTotalVerts) {
+        textTotalVerts += p.count;
+      } else {
+        // Flush discontinuous text batch if ever interleaved
         glUseProgram(s_progText);
-        setOrthoProj(s_uProjText, s_virtW, s_virtH);
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, s_texFont);
-        glUniform1i(s_uFontTex, 0);
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_iboQuads);
-        activeMode = 1;
-      }
-      uint32_t nQuads = p.count / 4;
-      if (nQuads > MAX_TEXT_QUADS) nQuads = MAX_TEXT_QUADS;
-      const uintptr_t byteOffset = baseOff + (uintptr_t)p.start * sizeof(SceneVertex);
-      glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 0));
-      glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 8));
-      glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(byteOffset + 16));
-      glDrawElements(GL_TRIANGLES, (GLsizei)(nQuads * 6), GL_UNSIGNED_SHORT, 0);
-    } else {
-      if (activeMode != 0) {
+        uint32_t nQuads = textTotalVerts / 4;
+        if (nQuads > MAX_TEXT_QUADS) nQuads = MAX_TEXT_QUADS;
+        const uintptr_t byteOffset = baseOff + (uintptr_t)textFirstStart * sizeof(SceneVertex);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 0));
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 8));
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(byteOffset + 16));
+        glDrawElements(GL_TRIANGLES, (GLsizei)(nQuads * 6), GL_UNSIGNED_SHORT, 0);
+
         glUseProgram(s_progSolid);
-        setOrthoProj(s_uProjSolid, s_virtW, s_virtH);
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 0));
         glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 8));
         glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(baseOff + 16));
-        activeMode = 0;
+        textFirstStart = p.start;
+        textTotalVerts = p.count;
+      }
+    } else {
+      if (inTextBatch) {
+        glUseProgram(s_progText);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_iboQuads);
+        uint32_t nQuads = textTotalVerts / 4;
+        if (nQuads > MAX_TEXT_QUADS) nQuads = MAX_TEXT_QUADS;
+        const uintptr_t byteOffset = baseOff + (uintptr_t)textFirstStart * sizeof(SceneVertex);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 0));
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 8));
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(byteOffset + 16));
+        glDrawElements(GL_TRIANGLES, (GLsizei)(nQuads * 6), GL_UNSIGNED_SHORT, 0);
+
+        glUseProgram(s_progSolid);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 0));
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 8));
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(baseOff + 16));
+        inTextBatch = false;
+        textTotalVerts = 0;
       }
       GLenum mode = GL_TRIANGLES;
       if (p.kind == PRIM_TRI_STRIP) mode = GL_TRIANGLE_STRIP;
@@ -295,6 +332,19 @@ void vc4SubmitScene(const Scene& s) {
       glDrawArrays(mode, (GLint)p.start, (GLsizei)p.count);
     }
   }
+
+  if (inTextBatch && textTotalVerts > 0) {
+    glUseProgram(s_progText);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_iboQuads);
+    uint32_t nQuads = textTotalVerts / 4;
+    if (nQuads > MAX_TEXT_QUADS) nQuads = MAX_TEXT_QUADS;
+    const uintptr_t byteOffset = baseOff + (uintptr_t)textFirstStart * sizeof(SceneVertex);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 0));
+    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 8));
+    glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(byteOffset + 16));
+    glDrawElements(GL_TRIANGLES, (GLsizei)(nQuads * 6), GL_UNSIGNED_SHORT, 0);
+  }
+
   vc4TessFlushFront(s_virtW, s_virtH);
 }
 

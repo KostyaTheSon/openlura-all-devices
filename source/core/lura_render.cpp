@@ -177,7 +177,11 @@ void Face::render(Scene& s) {
     static const GradStop auraStops[3] = {{0.0f, 0.55f}, {0.42f, 0.14f}, {1.0f, 0.0f}};
     radialGradient(s, g_faceC.x, g_faceC.y + 20.0f,
                    430.0f * x[P_AURASIZE] * pulse, 300.0f * x[P_AURASIZE] * pulse,
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+                   COL_GLOW, auraStops, 3, opacity, 4, 24);
+#else
                    COL_GLOW, auraStops, 3, opacity, 14, 44);
+#endif
   }
 
   // ---- 2. eyes (compute contours; also needed by lashes/badges)

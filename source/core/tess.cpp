@@ -41,6 +41,9 @@ static float matUniformScale(const Mat2& m) {
 
 // ---------------------------------------------------------------- splines
 void sampleCubic(Vec2 p0, Vec2 c1, Vec2 c2, Vec2 p1, int steps, Vec2* out, int& oi) {
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+  if (steps > 4) steps = (steps + 1) / 2;
+#endif
   for (int s = 0; s < steps; s++) {
     float t = (float)s / (float)steps, u = 1 - t;
     float a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
@@ -77,6 +80,9 @@ int sampleOpenCR(const Vec2* pts, int n, Vec2* out, int sub) {
 }
 
 int sampleQuad(Vec2 p0, Vec2 c1, Vec2 p1, int steps, Vec2* out) {
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+  if (steps > 3) steps = (steps + 1) / 2;
+#endif
   out[0] = p0;
   for (int s = 1; s <= steps; s++) {
     float t = (float)s / (float)steps, u = 1 - t;
@@ -91,7 +97,11 @@ static inline Vec2 perp(Vec2 d) { return {-d.y, d.x}; }
 
 // Round cap: half-disc fan around p opening along `dir` (points away from path).
 static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col) {
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+  const int SEG = 4;
+#else
   const int SEG = 7;
+#endif
   float ad = atan2f(dir.y, dir.x);
   if (!s.begin(PRIM_TRI_FAN, SEG + 2)) return;
   s.vert(p.x, p.y, col.r, col.g, col.b, col.a);
@@ -111,7 +121,12 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
   while (da > PI_) da -= 2 * PI_;
   while (da < -PI_) da += 2 * PI_;
   int steps = (int)(fabsf(da) / 0.30f) + 1;
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+  steps = (steps + 1) / 2;
+  if (steps > 12) steps = 12;
+#else
   if (steps > 24) steps = 24;
+#endif
   if (!s.begin(PRIM_TRI_FAN, steps + 2)) return;
   s.vert(p.x, p.y, col.r, col.g, col.b, col.a);
   for (int k = 0; k <= steps; k++) {
@@ -314,6 +329,10 @@ float gradAlpha(const GradStop* stops, int n, float t) {
 void radialGradient(Scene& s, float cx, float cy, float rx, float ry,
                     RGBA color, const GradStop* stops, int nStops,
                     float opacity, int rings, int segs) {
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+  if (rings > 2) rings = (rings + 1) / 2;
+  if (segs > 12) segs = (segs + 1) / 2;
+#endif
   if (opacity <= 0.004f || rx <= 0 || ry <= 0) return;
   if (opacity > 1) opacity = 1;
   auto alphaAt = [&](float t) {
