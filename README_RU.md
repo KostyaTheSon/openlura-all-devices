@@ -82,3 +82,5 @@ make -f Makefile.tizen
 # Упаковывает dist_tizen/ и подписывает OpenLura-Tizen5.wgt через sign_wgt.py (без установки Tizen Studio).
 # Установка OpenLura-Tizen5.wgt на ТВ через Apps2Samsung или sdb install OpenLura-Tizen5.wgt
 ```
+
+- **Bare-Metal UEFI (`x86_64` GOP):** Автономный `BOOTX64.EFI` и GPT-образ (`openlura-uefi.img`) в `1920x1080`, работающий прямо поверх прошивки UEFI BIOS без операционной системы (`Makefile.uefi`).

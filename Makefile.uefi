@@ -1,0 +1,27 @@
+CXX = x86_64-w64-mingw32-g++
+CXXFLAGS = -std=c++17 -O2 -fno-tree-loop-distribute-patterns -mno-avx -mno-avx2 -fno-stack-protector -mno-stack-arg-probe -fno-exceptions -fno-rtti -fno-use-cxa-atexit -mno-red-zone -mstackrealign -Wall -Wextra -Isource/core -DOPENLURA_UEFI
+LDFLAGS = -nostdlib -Wl,--subsystem,10 -e efi_main
+SRCS = source/uefi/main_uefi.cpp source/uefi/uefi_libc.cpp source/core/demo.cpp source/core/font.cpp source/core/lura.cpp source/core/lura_render.cpp source/core/tess.cpp
+OVMF_CODE ?= $(shell find /usr/share -iname "OVMF_CODE*.fd" -o -iname "OVMF.4m.fd" -o -iname "OVMF.fd" 2>/dev/null | head -n 1)
+
+all: openlura-uefi.img
+
+BOOTX64.EFI: $(SRCS)
+	$(CXX) $(CXXFLAGS) $(SRCS) $(LDFLAGS) -lm -lgcc -o BOOTX64.EFI
+
+openlura-uefi.img: BOOTX64.EFI
+	dd if=/dev/zero of=openlura-uefi.img bs=1M count=64 status=none
+	printf 'label: gpt\nstart=2048, size=126976, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B\n' | sfdisk openlura-uefi.img >/dev/null
+	mformat -i openlura-uefi.img@@1M -F ::
+	mmd -i openlura-uefi.img@@1M ::/EFI
+	mmd -i openlura-uefi.img@@1M ::/EFI/BOOT
+	mcopy -i openlura-uefi.img@@1M BOOTX64.EFI ::/EFI/BOOT/BOOTX64.EFI
+	printf 'FS0:\\EFI\\BOOT\\BOOTX64.EFI\n' | mcopy -i openlura-uefi.img@@1M - ::/startup.nsh
+
+qemu: openlura-uefi.img
+	qemu-system-x86_64 -bios $(OVMF_CODE) -drive format=raw,file=openlura-uefi.img -cpu max -m 256M -vga std -display gtk
+
+clean:
+	rm -f BOOTX64.EFI openlura-uefi.img
+
+.PHONY: all qemu clean

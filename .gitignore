@@ -18,3 +18,7 @@ openlura_pc_gl
 *.p12
 dist_tizen/
 OpenLura-Tizen5.wgt
+
+# UEFI build artifacts
+BOOTX64.EFI
+openlura-uefi.img

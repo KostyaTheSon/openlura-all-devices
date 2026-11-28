@@ -30,6 +30,8 @@ static const DemoEvent SCRIPT[] = {
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — VC IV" },
 #elif defined(OPENLURA_TIZEN)
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — TIZEN 5" },
+#elif defined(OPENLURA_UEFI)
+  {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — UEFI GOP" },
 #else
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — DESKTOP GL" },
 #endif
@@ -81,6 +83,8 @@ static const char* const PHRASES[] = {
   "Я живу на VideoCore IV — рисую себя треугольниками!",
 #elif defined(OPENLURA_TIZEN)
   "Я живу на Tizen 5 — рисую себя треугольниками!",
+#elif defined(OPENLURA_UEFI)
+  "Я живу прямо в UEFI BIOS — без операционной системы!",
 #else
   "Я живу на OpenGL — рисую себя треугольниками!",
 #endif
@@ -131,6 +135,8 @@ void Demo::init(uint64_t seed, int w, int h) {
   capBig = "OPENLURA — VC IV"; capSmall = "VideoCore IV HW"; capAge = 0;
 #elif defined(OPENLURA_TIZEN)
   capBig = "OPENLURA — TIZEN 5"; capSmall = "Samsung Tizen TV · WebGL"; capAge = 0;
+#elif defined(OPENLURA_UEFI)
+  capBig = "OPENLURA — UEFI GOP"; capSmall = "Bare-Metal EFI_GRAPHICS_OUTPUT · x86_64"; capAge = 0;
 #else
   capBig = "OPENLURA — DESKTOP GL"; capSmall = "OpenGL · GLFW · 4x MSAA"; capAge = 0;
 #endif
@@ -314,6 +320,8 @@ void Demo::render(Scene& s) {
     snprintf(hudL, sizeof(hudL), "VC IV · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_TIZEN)
   snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS", (int)(s_fpsSmooth + 0.5f));
+#elif defined(OPENLURA_UEFI)
+  snprintf(hudL, sizeof(hudL), "UEFI GOP · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #else
   snprintf(hudL, sizeof(hudL), "OpenLura · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #endif
@@ -335,6 +343,10 @@ void Demo::render(Scene& s) {
     drawText(s, big, "VideoCore IV Touch", cx, titleY, portrait ? 0.80f : 1.0f, c1);
     drawText(s, small, "tap — boop · double-tap — mode", cx, subY, portrait ? 0.78f : 0.9f, c2);
     drawText(s, small, "swipe < > — emotions · shake — dizzy", cx, subY + 26.0f, portrait ? 0.78f : 0.9f, c2);
+#elif defined(OPENLURA_UEFI)
+    drawText(s, big, "OpenLura Bare-Metal UEFI", cx, titleY, 0.95f, c1);
+    drawText(s, small, "arrows — emotions/gestures · space — auto/manual", cx, subY, 0.92f, c2);
+    drawText(s, small, "1 — speak · 2 — react · 3 — dizzy · Esc — exit to BIOS", cx, subY + 26.0f, 0.92f, c2);
 #elif defined(OPENLURA_TIZEN)
     drawText(s, big, "OpenLura - Tizen 5", cx, titleY, 0.95f, c1);
     drawText(s, small, "left/right — emotions · OK — auto/manual", cx, subY, 0.92f, c2);
@@ -364,7 +376,10 @@ void Demo::render(Scene& s) {
 #else
   drawText(s, big, "<", 54.0f, cy + 12.0f, 1.05f, hintL, true);
   drawText(s, big, ">", (float)screenW - 54.0f, cy + 12.0f, 1.05f, hintR, true);
-#ifdef OPENLURA_TIZEN
+#ifdef OPENLURA_UEFI
+  drawText(s, small, "Arrows Emotion/Gesture  ·  Space Auto/Manual  ·  1 Speak  ·  2 React  ·  3 Dizzy  ·  Esc Exit",
+           cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);
+#elif defined(OPENLURA_TIZEN)
   drawText(s, small, "Left/Right Emotion  ·  OK Auto/Manual  ·  Up/Down Hop/Yawn  ·  Play/Blue Speak  ·  Red Dizzy",
            cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);
 #else

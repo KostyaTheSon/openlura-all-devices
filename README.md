@@ -82,3 +82,5 @@ make -f Makefile.tizen
 # Packages dist_tizen/ and signs OpenLura-Tizen5.wgt using sign_wgt.py (no Tizen Studio required).
 # Install OpenLura-Tizen5.wgt to your TV via Apps2Samsung or sdb install OpenLura-Tizen5.wgt
 ```
+
+- **Bare-Metal UEFI (`x86_64` GOP):** Standalone `BOOTX64.EFI` + GPT disk image (`openlura-uefi.img`) running at `1920x1080` directly on UEFI firmware with zero OS (`Makefile.uefi`).
