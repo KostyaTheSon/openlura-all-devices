@@ -244,9 +244,11 @@ void vc4SubmitScene(const Scene& s) {
   vc4TessFlushBack(s_virtW, s_virtH);
   if (s.nVerts == 0 || s.nPrims == 0) return;
 
+  static int s_vboHalf = 0;
+  s_vboHalf ^= 1;
+  const uintptr_t baseOff = (uintptr_t)s_vboHalf * (uintptr_t)s.maxVerts * sizeof(SceneVertex);
   glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
-  glBufferData(GL_ARRAY_BUFFER, s.maxVerts * sizeof(SceneVertex), 0, GL_STREAM_DRAW);
-  glBufferSubData(GL_ARRAY_BUFFER, 0, s.nVerts * sizeof(SceneVertex), s.verts);
+  glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)baseOff, s.nVerts * sizeof(SceneVertex), s.verts);
 
   glEnableVertexAttribArray(0);
   glEnableVertexAttribArray(1);
@@ -273,7 +275,7 @@ void vc4SubmitScene(const Scene& s) {
       }
       uint32_t nQuads = p.count / 4;
       if (nQuads > MAX_TEXT_QUADS) nQuads = MAX_TEXT_QUADS;
-      const uintptr_t byteOffset = (uintptr_t)p.start * sizeof(SceneVertex);
+      const uintptr_t byteOffset = baseOff + (uintptr_t)p.start * sizeof(SceneVertex);
       glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 0));
       glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(byteOffset + 8));
       glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(byteOffset + 16));
@@ -282,9 +284,9 @@ void vc4SubmitScene(const Scene& s) {
       if (activeMode != 0) {
         glUseProgram(s_progSolid);
         setOrthoProj(s_uProjSolid, s_virtW, s_virtH);
-        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)0);
-        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)8);
-        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)16);
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 0));
+        glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(SceneVertex), (const void*)(baseOff + 8));
+        glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(SceneVertex), (const void*)(baseOff + 16));
         activeMode = 0;
       }
       GLenum mode = GL_TRIANGLES;

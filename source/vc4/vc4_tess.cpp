@@ -27,7 +27,7 @@ static GLint s_upProj, s_upTime, s_upXform, s_upP0, s_upP1, s_upP2;
 
 static const char* kRadVS = "attribute vec4 a_unit; uniform mat4 u_proj; uniform vec4 u_xform, u_pos[4], u_col[4], u_stT[4], u_stA[4]; varying vec4 v_col; void main() { int i = int(a_unit.w + 0.5); vec4 p = u_pos[i]; vec2 c = vec2(u_xform.z + (p.x - 500.0)*u_xform.x, u_xform.w + (p.y - 320.0)*u_xform.y); vec2 rad = p.zw * u_xform.xy; vec4 col = u_col[i], st = u_stT[i], sa = u_stA[i]; float r = a_unit.z; float f1 = clamp((r - st.x) / max(st.y - st.x, 0.001), 0.0, 1.0); float f2 = clamp((r - st.y) / max(st.z - st.y, 0.001), 0.0, 1.0); float a = sa.x + (sa.y - sa.x) * f1 + (sa.z - sa.y) * f2; v_col = vec4(col.rgb, col.a * a); gl_Position = u_proj * vec4(c + a_unit.xy * (rad * r), 0.0, 1.0); }";
 static const char* kRadFS = "precision mediump float; varying vec4 v_col; void main() { gl_FragColor = v_col; }";
-static const char* kQuadVS = "attribute vec4 a_param; attribute float a_idx; uniform mat4 u_proj; uniform vec4 u_xform, u_qPts[32], u_qCol[16]; varying vec4 v_col; void main() { int i = int(a_idx + 0.5); vec4 q0 = u_qPts[i*2], q1 = u_qPts[i*2+1]; vec2 p0 = vec2(u_xform.z + (q0.x - 500.0)*u_xform.x, u_xform.w + (q0.y - 320.0)*u_xform.y); vec2 p1 = vec2(u_xform.z + (q0.z - 500.0)*u_xform.x, u_xform.w + (q0.w - 320.0)*u_xform.y); vec2 p2 = vec2(u_xform.z + (q1.x - 500.0)*u_xform.x, u_xform.w + (q1.y - 320.0)*u_xform.y); float w2 = q1.z * u_xform.x; float t = a_param.x, u = 1.0 - t; vec2 pos = u*u*p0 + 2.0*u*t*p1 + t*t*p2; vec2 tv = 2.0*u*(p1 - p0) + 2.0*t*(p2 - p1); vec2 dir = tv / max(length(tv), 0.0001); vec2 nrm = vec2(-dir.y, dir.x); vec2 off = (abs(a_param.z) < 0.5) ? nrm*(a_param.y*w2) : (dir*a_param.z*cos(a_param.w) + nrm*sin(a_param.w))*(a_param.y*w2); v_col = u_qCol[i]; gl_Position = u_proj * vec4(pos + off, 0.0, 1.0); }";
+static const char* kQuadVS = "attribute vec4 a_param; uniform mat4 u_proj; uniform vec4 u_xform, u_qPts[32], u_qCol[16]; varying vec4 v_col; void main() { int i = int(a_param.w + 0.5); vec4 q0 = u_qPts[i*2], q1 = u_qPts[i*2+1]; vec2 p0 = vec2(u_xform.z + (q0.x - 500.0)*u_xform.x, u_xform.w + (q0.y - 320.0)*u_xform.y); vec2 p1 = vec2(u_xform.z + (q0.z - 500.0)*u_xform.x, u_xform.w + (q0.w - 320.0)*u_xform.y); vec2 p2 = vec2(u_xform.z + (q1.x - 500.0)*u_xform.x, u_xform.w + (q1.y - 320.0)*u_xform.y); float w2 = q1.z * u_xform.x; float t = a_param.x, u = 1.0 - t; vec2 pos = u*u*p0 + 2.0*u*t*p1 + t*t*p2; vec2 tv = 2.0*u*(p1 - p0) + 2.0*t*(p2 - p1); vec2 dir = tv / max(length(tv), 0.0001); vec2 nrm = vec2(-dir.y, dir.x); vec2 off = (dir * a_param.y + nrm * a_param.z) * w2; v_col = u_qCol[i]; gl_Position = u_proj * vec4(pos + off, 0.0, 1.0); }";
 static const char* kPartVS = "attribute vec3 a_local; uniform mat4 u_proj; uniform float u_time; uniform vec4 u_xform, u_p0[32], u_p1[32], u_p2[32]; varying vec4 v_col; void main() { int idx = int(a_local.z + 0.5); vec4 p0 = u_p0[idx], p1 = u_p1[idx], p2 = u_p2[idx]; float age = u_time - p2.x, life = max(p2.y, 0.001); if (age < 0.0 || age >= life) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); v_col = vec4(0.0); return; } bool isSpark = (p2.w < 0.0); float aw = abs(p2.w); bool orbit = (aw >= 1.5); float u = age / life; float fade = (u < 0.2) ? (u / 0.2) : (1.0 - (u - 0.2) / 0.8); float sc = (isSpark ? sin(min(u, 1.0)*3.14159265) : (1.0 - pow(1.0 - min(u*3.5, 1.0), 3.0))) * p2.z; vec2 c = orbit ? vec2(500.0 + cos(p0.x + age*3.2)*250.0, 155.0 + sin(p0.x + age*3.2)*55.0) : vec2(p0.x + p0.z*age + ((p1.y > 0.001) ? (40.0/p1.y)*(1.0 - cos(age*p1.y)) : 0.0), p0.y + p0.w*age + 0.5*p1.x*age*age); float rad = (p1.z + p1.w*age)*0.0174532925, cs = cos(rad), sn = sin(rad); vec2 lp = a_local.xy * sc; vec2 wp = c + vec2(lp.x*cs - lp.y*sn, lp.x*sn + lp.y*cs); vec2 sp = vec2(u_xform.z + (wp.x - 500.0)*u_xform.x, u_xform.w + (wp.y - 320.0)*u_xform.y); v_col = vec4(1.0, 1.0, 1.0, clamp(fade * 1.4, 0.0, 1.0)); gl_Position = u_proj * vec4(sp, 0.0, 1.0); }";
 
 static GLuint buildProg(const char* vsS, const char* fsS, const char* const* a, int n) {
@@ -53,19 +53,23 @@ void vc4TessInitGL() {
   s_vertCount = (v.size() / 4) / 4;
   glGenBuffers(1, &s_vboRad); glBindBuffer(GL_ARRAY_BUFFER, s_vboRad); glBufferData(GL_ARRAY_BUFFER, v.size() * 4, v.data(), GL_STATIC_DRAW);
 
-  const char* a2[] = {"a_param", "a_idx"}; s_progQuad = buildProg(kQuadVS, kRadFS, a2, 2);
+  const char* a2[] = {"a_param"}; s_progQuad = buildProg(kQuadVS, kRadFS, a2, 1);
   s_uqProj = glGetUniformLocation(s_progQuad, "u_proj"); s_uqXform = glGetUniformLocation(s_progQuad, "u_xform");
   s_uqPts = glGetUniformLocation(s_progQuad, "u_qPts"); s_uqCol = glGetUniformLocation(s_progQuad, "u_qCol");
   std::vector<float> qv;
   for (int b = 0; b < 16; ++b) {
-    auto av = [&](float t, float sd, float cp, float ag) { qv.push_back(t); qv.push_back(sd); qv.push_back(cp); qv.push_back(ag); qv.push_back((float)b); };
+    auto av = [&](float t, float sd, float cp, float ag) {
+      float ox = (std::fabs(cp) < 0.5f) ? 0.0f : (cp * std::cos(ag) * sd);
+      float oy = (std::fabs(cp) < 0.5f) ? sd   : (std::sin(ag) * sd);
+      qv.push_back(t); qv.push_back(ox); qv.push_back(oy); qv.push_back((float)b);
+    };
     { av(0, 0, -1, 0); av(0, 0, -1, 0); }
     for (int i = 0; i < 6; ++i) { av(0,0,-1,0); av(0,1,-1,-PI*0.5f+PI*i/6); av(0,1,-1,-PI*0.5f+PI*(i+1)/6); } av(0,1,0,0);
     for (int i = 0; i <= 14; ++i) { av(i/14.0f, 1, 0, 0); av(i/14.0f, -1, 0, 0); } av(1,-1,0,0);
     for (int i = 0; i < 6; ++i) { av(1,0,1,0); av(1,1,1,-PI*0.5f+PI*i/6); av(1,1,1,-PI*0.5f+PI*(i+1)/6); }
     { av(1, 0, 1, 0); av(1, 0, 1, 0); }
   }
-  s_quadVertCount = (qv.size() / 5) / 16;
+  s_quadVertCount = (qv.size() / 4) / 16;
   glGenBuffers(1, &s_vboQuad); glBindBuffer(GL_ARRAY_BUFFER, s_vboQuad); glBufferData(GL_ARRAY_BUFFER, qv.size() * 4, qv.data(), GL_STATIC_DRAW);
 
   const char* a3[] = {"a_local"}; s_progPart = buildProg(kPartVS, kRadFS, a3, 1);
@@ -226,11 +230,9 @@ void vc4TessFlushFront(int vw, int vh) {
     glUniform4f(s_uqXform, s_pxSx, s_pxSy, s_pxTx, s_pxTy);
     glUniform4fv(s_uqPts, nQ * 2, qPts); glUniform4fv(s_uqCol, nQ, qCol);
     glBindBuffer(GL_ARRAY_BUFFER, s_vboQuad);
-    glDisableVertexAttribArray(2);
-    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 4, GL_FLOAT, 0, 20, (void*)0);
-    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 1, GL_FLOAT, 0, 20, (void*)16);
+    glDisableVertexAttribArray(1); glDisableVertexAttribArray(2);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 4, GL_FLOAT, 0, 16, (void*)0);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, nQ * s_quadVertCount);
-    glDisableVertexAttribArray(1);
   }
   if (g_vc4UseGpuParticles && s_progPart && s_partActiveSlots > 0) {
     if (s_partTime > s_partMaxEnd) { s_partActiveSlots = 0; s_partCursor = 0; }
