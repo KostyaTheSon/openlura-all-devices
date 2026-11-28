@@ -2,6 +2,7 @@ CXX = x86_64-w64-mingw32-g++
 CXXFLAGS = -std=c++17 -O2 -fno-tree-loop-distribute-patterns -mno-avx -mno-avx2 -fno-stack-protector -mno-stack-arg-probe -fno-exceptions -fno-rtti -fno-use-cxa-atexit -mno-red-zone -mstackrealign -Wall -Wextra -Isource/core -DOPENLURA_UEFI
 LDFLAGS = -nostdlib -Wl,--subsystem,10 -e efi_main
 SRCS = source/uefi/main_uefi.cpp source/uefi/uefi_libc.cpp source/core/demo.cpp source/core/font.cpp source/core/lura.cpp source/core/lura_render.cpp source/core/tess.cpp
+KVM_FLAGS := $(if $(wildcard /dev/kvm),-enable-kvm -cpu host,$(KVM_FLAGS))
 OVMF_CODE ?= $(shell find /usr/share -iname "OVMF_CODE*.fd" -o -iname "OVMF.4m.fd" -o -iname "OVMF.fd" 2>/dev/null | head -n 1)
 
 all: openlura-uefi.img
@@ -19,7 +20,7 @@ openlura-uefi.img: BOOTX64.EFI
 	printf 'FS0:\\EFI\\BOOT\\BOOTX64.EFI\n' | mcopy -i openlura-uefi.img@@1M - ::/startup.nsh
 
 qemu: openlura-uefi.img
-	qemu-system-x86_64 -bios $(OVMF_CODE) -drive format=raw,file=openlura-uefi.img -cpu max -m 256M -vga std -display gtk
+	qemu-system-x86_64 -bios $(OVMF_CODE) -drive format=raw,file=openlura-uefi.img $(KVM_FLAGS) -m 256M -vga std -net none -display gtk
 
 clean:
 	rm -f BOOTX64.EFI openlura-uefi.img

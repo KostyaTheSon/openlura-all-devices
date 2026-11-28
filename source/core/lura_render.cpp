@@ -177,7 +177,7 @@ void Face::render(Scene& s) {
     static const GradStop auraStops[3] = {{0.0f, 0.55f}, {0.42f, 0.14f}, {1.0f, 0.0f}};
     radialGradient(s, g_faceC.x, g_faceC.y + 20.0f,
                    430.0f * x[P_AURASIZE] * pulse, 300.0f * x[P_AURASIZE] * pulse,
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
                    COL_GLOW, auraStops, 3, opacity, 4, 24);
 #else
                    COL_GLOW, auraStops, 3, opacity, 14, 44);
@@ -317,21 +317,32 @@ void Face::render(Scene& s) {
       strokePath(s, tmp, oi, true, x[P_MSW] * hs, COL_LINE);
     }
 
-    // tongue: droplet at the lower lip, can lick a corner
+    // tongue: droplet at the lower lip; rolls smoothly around the mouth corners for EMO_YUM
     float tongue = clampf(x[P_MTONGUE], 0, 1);
     if (tongue > 0.02f) {
-      float tx = mx + clampf(x[P_MTX], -1.4f, 1.4f) * width * 0.55f;
-      float ty = my + fmaxf(x[P_MCB], x[P_MCT]) * 0.85f + say;
+      float u = clampf(x[P_MTX], -1.4f, 1.4f) * 0.55f;
+      float tx = mx + u * width;
       float tw = 20.0f * tongue, th = 34.0f * tongue;
-      Vec2 p0 = matApply(head, {tx - tw, ty - 4.0f});
-      Vec2 c1 = matApply(head, {tx - tw, ty + th});
-      Vec2 c2 = matApply(head, {tx + tw, ty + th});
-      Vec2 p1 = matApply(head, {tx + tw, ty - 4.0f});
-      Vec2 q[13];
+      float lipDrop = fmaxf(x[P_MCB], x[P_MCT]) * 0.85f + say;
+      float yL = my + lipDrop, yR = my + lipDrop, skew = 0.0f;
+      if (emotion == EMO_YUM) {
+        float du = tw / fmaxf(width, 1.0f);
+        float uL = clampf(u - du, -1.0f, 1.0f), uR = clampf(u + du, -1.0f, 1.0f);
+        yL = my + lipDrop * fmaxf(0.0f, 1.0f - uL * uL);
+        yR = my + lipDrop * fmaxf(0.0f, 1.0f - uR * uR);
+        skew = u * 30.0f * tongue; th = 40.0f * tongue;
+      }
+      float yMid = 0.5f * (yL + yR);
+      Vec2 p0 = matApply(head, {tx - tw, yL});
+      Vec2 c1 = matApply(head, {tx - tw + skew, yMid + th});
+      Vec2 c2 = matApply(head, {tx + tw + skew, yMid + th});
+      Vec2 p1 = matApply(head, {tx + tw, yR});
+      constexpr int T_PTS = 13;
+      Vec2 q[T_PTS];
       q[0] = p0;
       int oi = 1;
       sampleCubic(p0, c1, c2, p1, 12, q, oi);
-      strokePath(s, q, 13, false, 12.0f * hs, withAlpha(COL_LINE, tongue));
+      strokePath(s, q, T_PTS, false, 12.0f * hs, withAlpha(COL_LINE, tongue));
     }
 
     // anime cheek strokes: three fine diagonals per side

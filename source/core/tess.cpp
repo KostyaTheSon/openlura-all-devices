@@ -41,7 +41,7 @@ static float matUniformScale(const Mat2& m) {
 
 // ---------------------------------------------------------------- splines
 void sampleCubic(Vec2 p0, Vec2 c1, Vec2 c2, Vec2 p1, int steps, Vec2* out, int& oi) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
   if (steps > 4) steps = (steps + 1) / 2;
 #endif
   for (int s = 0; s < steps; s++) {
@@ -80,7 +80,7 @@ int sampleOpenCR(const Vec2* pts, int n, Vec2* out, int sub) {
 }
 
 int sampleQuad(Vec2 p0, Vec2 c1, Vec2 p1, int steps, Vec2* out) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
   if (steps > 3) steps = (steps + 1) / 2;
 #endif
   out[0] = p0;
@@ -97,7 +97,7 @@ static inline Vec2 perp(Vec2 d) { return {-d.y, d.x}; }
 
 // Round cap: half-disc fan around p opening along `dir` (points away from path).
 static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
   const int SEG = 4;
 #else
   const int SEG = 7;
@@ -121,7 +121,7 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
   while (da > PI_) da -= 2 * PI_;
   while (da < -PI_) da += 2 * PI_;
   int steps = (int)(fabsf(da) / 0.30f) + 1;
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
   steps = (steps + 1) / 2;
   if (steps > 12) steps = 12;
 #else
@@ -329,7 +329,7 @@ float gradAlpha(const GradStop* stops, int n, float t) {
 void radialGradient(Scene& s, float cx, float cy, float rx, float ry,
                     RGBA color, const GradStop* stops, int nStops,
                     float opacity, int rings, int segs) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
   if (rings > 2) rings = (rings + 1) / 2;
   if (segs > 12) segs = (segs + 1) / 2;
 #endif
