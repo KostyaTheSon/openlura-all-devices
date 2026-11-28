@@ -15,6 +15,7 @@ void vc4TessSpawnParticle(float x0, float y0, float vx, float vy, float g, float
                           float a0, bool orbit, int kind, int shape);
 void vc4TessPushQuad(float x0, float y0, float x1, float y1, float x2, float y2, float w, RGBA col);
 void vc4TessTransform(float sx, float sy, float tx, float ty);
-void vc4TessFlush(int virtW, int virtH);
+void vc4TessFlushBack(int virtW, int virtH);
+void vc4TessFlushFront(int virtW, int virtH);
 void vc4TessInitGL();
 } // namespace lura

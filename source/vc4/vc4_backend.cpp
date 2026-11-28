@@ -178,7 +178,7 @@ Vc4Video vc4Init(ANativeWindow* window) {
 
   glGenBuffers(1, &s_vbo);
   glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
-  glBufferData(GL_ARRAY_BUFFER, SCENE_MAX_VERTS * sizeof(SceneVertex), nullptr, GL_DYNAMIC_DRAW);
+  glBufferData(GL_ARRAY_BUFFER, SCENE_MAX_VERTS * sizeof(SceneVertex), nullptr, GL_STREAM_DRAW);
 
   glGenBuffers(1, &s_iboQuads);
   glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, s_iboQuads);
@@ -241,10 +241,11 @@ void vc4BeginFrame(const Scene& s) {
 }
 
 void vc4SubmitScene(const Scene& s) {
-  vc4TessFlush(s_virtW, s_virtH);
+  vc4TessFlushBack(s_virtW, s_virtH);
   if (s.nVerts == 0 || s.nPrims == 0) return;
 
   glBindBuffer(GL_ARRAY_BUFFER, s_vbo);
+  glBufferData(GL_ARRAY_BUFFER, s.maxVerts * sizeof(SceneVertex), 0, GL_STREAM_DRAW);
   glBufferSubData(GL_ARRAY_BUFFER, 0, s.nVerts * sizeof(SceneVertex), s.verts);
 
   glEnableVertexAttribArray(0);
@@ -292,8 +293,8 @@ void vc4SubmitScene(const Scene& s) {
       glDrawArrays(mode, (GLint)p.start, (GLsizei)p.count);
     }
   }
+  vc4TessFlushFront(s_virtW, s_virtH);
 }
-
 
 void vc4EndFrame() {
   double dtWork = nowMonoSec() - s_frameStartT;

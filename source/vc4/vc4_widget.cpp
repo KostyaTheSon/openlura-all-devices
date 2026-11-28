@@ -74,6 +74,7 @@ Java_org_openlura_vc4_LuraWidgetProvider_nativeRenderWidget(JNIEnv* env, jclass,
     s_ssCap = W * H;
   }
   uint32_t* pixels = s_ssBuf;
+  if (!pixels) { s_ssCap = 0; AndroidBitmap_unlockPixels(env, bmp); return; }
 
   static Face* s_face = nullptr;
   static Scene* s_scene = nullptr;
