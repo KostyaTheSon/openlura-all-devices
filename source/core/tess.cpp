@@ -98,15 +98,16 @@ static inline Vec2 perp(Vec2 d) { return {-d.y, d.x}; }
 // Round cap: half-disc fan around p opening along `dir` (points away from path).
 static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col) {
 #if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
-  const int SEG = 4;
+  const int SEG = 5;
 #else
   const int SEG = 7;
 #endif
   float ad = atan2f(dir.y, dir.x);
+  Vec2 c = vsub(p, vmul(dir, 0.35f)); // overlap 0.35px into segment to prevent subpixel T-junction cracks
   if (!s.begin(PRIM_TRI_FAN, SEG + 2)) return;
-  s.vert(p.x, p.y, col.r, col.g, col.b, col.a);
+  s.vert(c.x, c.y, col.r, col.g, col.b, col.a);
   for (int i = 0; i <= SEG; i++) {
-    float ang = ad + PI_ * 0.5f - PI_ * ((float)i / SEG); // +90° → −90° through dir
+    float ang = ad + (PI_ * 0.5f + 0.06f) - (PI_ + 0.12f) * ((float)i / SEG);
     s.vert(p.x + cosf(ang) * w2, p.y + sinf(ang) * w2, col.r, col.g, col.b, col.a);
   }
   s.end();
@@ -120,6 +121,8 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
   float da = a1 - a0;
   while (da > PI_) da -= 2 * PI_;
   while (da < -PI_) da += 2 * PI_;
+  float pad = da >= 0 ? 0.06f : -0.06f;
+  a0 -= pad; da += 2.0f * pad;
   int steps = (int)(fabsf(da) / 0.30f) + 1;
 #if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
   steps = (steps + 1) / 2;
@@ -127,8 +130,10 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
 #else
   if (steps > 24) steps = 24;
 #endif
+  Vec2 bis = vadd(oIn, oOut);
+  Vec2 c = vlen(bis) > 1e-4f ? vsub(p, vmul(vnorm(bis), 0.35f)) : p;
   if (!s.begin(PRIM_TRI_FAN, steps + 2)) return;
-  s.vert(p.x, p.y, col.r, col.g, col.b, col.a);
+  s.vert(c.x, c.y, col.r, col.g, col.b, col.a);
   for (int k = 0; k <= steps; k++) {
     float a = a0 + da * ((float)k / steps);
     s.vert(p.x + cosf(a) * w2, p.y + sinf(a) * w2, col.r, col.g, col.b, col.a);
