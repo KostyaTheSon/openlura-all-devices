@@ -326,23 +326,25 @@ void Face::render(Scene& s) {
       float lipDrop = fmaxf(x[P_MCB], x[P_MCT]) * 0.85f + say;
       float yL = my + lipDrop, yR = my + lipDrop, skew = 0.0f;
       if (emotion == EMO_YUM) {
+        float curve = 1.0f - clampf(x[P_MCAT], 0, 1.2f) * 0.75f;
+        float exactBot = x[P_MCB] * curve + say * 0.75f;
         float du = tw / fmaxf(width, 1.0f);
         float uL = clampf(u - du, -1.0f, 1.0f), uR = clampf(u + du, -1.0f, 1.0f);
-        yL = my + lipDrop * fmaxf(0.0f, 1.0f - uL * uL);
-        yR = my + lipDrop * fmaxf(0.0f, 1.0f - uR * uR);
-        skew = u * 30.0f * tongue; th = 40.0f * tongue;
+        yL = my + exactBot * fmaxf(0.0f, 1.0f - uL * uL);
+        yR = my + exactBot * fmaxf(0.0f, 1.0f - uR * uR);
+        skew = u * 30.0f * tongue; th = 40.0f * tongue; th = 40.0f * tongue;
       }
       float yMid = 0.5f * (yL + yR);
       Vec2 p0 = matApply(head, {tx - tw, yL});
       Vec2 c1 = matApply(head, {tx - tw + skew, yMid + th});
       Vec2 c2 = matApply(head, {tx + tw + skew, yMid + th});
       Vec2 p1 = matApply(head, {tx + tw, yR});
-      constexpr int T_PTS = 13;
+      constexpr int T_PTS = 14;
       Vec2 q[T_PTS];
       q[0] = p0;
       int oi = 1;
-      sampleCubic(p0, c1, c2, p1, 12, q, oi);
-      strokePath(s, q, T_PTS, false, 12.0f * hs, withAlpha(COL_LINE, tongue));
+      sampleCubic(p0, c1, c2, p1, 12, q, oi); q[oi++] = p1;
+      strokePath(s, q, oi, false, 12.0f * hs, withAlpha(COL_LINE, tongue));
     }
 
     // anime cheek strokes: three fine diagonals per side
