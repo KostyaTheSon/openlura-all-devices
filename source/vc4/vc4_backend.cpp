@@ -132,6 +132,8 @@ static void setOrthoProj(GLint loc, int w, int h) {
   glUniformMatrix4fv(loc, 1, GL_FALSE, m);
 }
 
+static bool s_projDirty = true;
+
 Vc4Video vc4Init(ANativeWindow* window) {
   Vc4Video out;
   s_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -211,11 +213,12 @@ Vc4Video vc4Init(ANativeWindow* window) {
   out.fbH = s_h;
   out.virtW = s_virtW;
   out.virtH = s_virtH;
+  s_projDirty = true;
+  s_projDirty = true;
   out.valid = true;
   return out;
 }
 
-static bool s_projDirty = true;
 
 void vc4Resize(int w, int h, int& outVirtW, int& outVirtH) {
   if (w <= 0 || h <= 0) return;
@@ -374,6 +377,8 @@ void vc4Shutdown() {
   s_ctx = EGL_NO_CONTEXT;
   s_progSolid = 0;
   s_progText = 0;
+  s_projDirty = true;
+  s_projDirty = true;
   s_texFont = 0;
   s_vbo = 0;
   s_iboQuads = 0;
