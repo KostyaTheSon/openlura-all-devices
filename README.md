@@ -40,7 +40,7 @@
 ## Architecture & Benchmarks
 
 | Target Device | SoC / GPU Hardware | Graphics API | Draw Calls / Frame | Textures | Measured Speed |
-| :--- | :--- | :--- | :---: | :---: | :---: | :--- |
+| :--- | :--- | :--- | :---: | :---: | :---: |
 | **Samsung Galaxy Ace `GT-S5830i`** (2011) | Broadcom `BCM21553` (`ARM11` 832 MHz + `VideoCore IV` 2-QPU @ 120 MHz, `1.92 GFLOPS`) | OpenGL ES 2.0 (`TBDR` + `FP32` QPU) | **3** | **0** | **1,000+ RAW FPS** |
 | **Samsung Smart TV `UE43RU7200`** (2019) | Samsung `Kant-M2` (`ARMv7` + `Mali-G51` @ `1920×1080`) | WebGL 1.0 + WASM MVP 1.0 (`2-call batch`) | **2** | **1** (font) | **50–60 FPS** (VSync) |
 | **Bare-Metal UEFI (`x86_64`)** | Any `x86_64` PC / VM with UEFI GOP (`1920×1080`) | Freestanding CPU Software Rasterizer (`MMIO GOP`) | **0** (Direct FB) | **0** | **60 FPS** (`rdtsc`-paced) |
