@@ -1,0 +1,73 @@
+#---------------------------------------------------------------------------------
+# Makefile.wii — OpenLura GX showcase (Nintendo Wii homebrew)
+#   export DEVKITPRO=/path/to/devkitpro
+#   make -f Makefile.wii            -> openlura_gx.dol
+#---------------------------------------------------------------------------------
+ifeq ($(strip $(DEVKITPRO)),)
+$(error "Please set DEVKITPRO in your environment. export DEVKITPRO=<path to>devkitPro")
+endif
+ifeq ($(strip $(DEVKITPPC)),)
+export DEVKITPPC := $(DEVKITPRO)/devkitPPC
+endif
+
+include $(DEVKITPPC)/wii_rules
+
+# base_tools doesn't export LD; link via the cross g++ driver (as older
+# devkitPPC base_rules did) instead of GNU make's default host 'ld'.
+export LD := $(CXX)
+
+#---------------------------------------------------------------------------------
+TARGET   := openlura_gx
+BUILD    := build/wii
+SOURCES  := source/core source/gx
+INCLUDES := source/core
+
+CFLAGS   = -g -O2 -Wall -Wno-unused-variable -DOPENLURA_WII $(MACHDEP) $(INCLUDE)
+CXXFLAGS = $(CFLAGS) -std=c++17 -fno-rtti -fno-exceptions
+ASFLAGS  = -g $(MACHDEP)
+LDFLAGS  = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
+
+LIBS     := -lwiiuse -lbte -logc -lm
+
+#---------------------------------------------------------------------------------
+ifneq ($(INTREE),1)
+#---------------------------------------------------------------------------------
+# top level: collect sources, recurse into build dir
+export OUTPUT  := $(CURDIR)/$(TARGET)
+export DEPSDIR := $(CURDIR)/$(BUILD)
+export VPATH   := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
+
+CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+CPPFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.S)))
+
+export OFILES := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.S=.o)
+export INCLUDE := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(LIBOGC_INC)
+export LIBPATHS := -L$(LIBOGC_LIB)
+export TOPMAKE := $(CURDIR)/Makefile.wii
+
+.PHONY: all $(BUILD) clean
+
+all: $(TARGET).dol
+
+$(TARGET).dol: $(BUILD)
+	@elf2dol $(TARGET).elf $(TARGET).dol
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+	@$(MAKE) --no-print-directory INTREE=1 -C $(BUILD) -f $(TOPMAKE) $(OUTPUT).elf
+
+clean:
+	@rm -rf $(BUILD) $(TARGET).elf $(TARGET).dol
+
+else
+#---------------------------------------------------------------------------------
+# inside build dir
+DEPENDS := $(OFILES:.o=.d)
+
+all: $(OUTPUT).elf
+
+$(OUTPUT).elf: $(OFILES)
+
+-include $(DEPENDS)
+endif

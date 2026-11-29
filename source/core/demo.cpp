@@ -2,6 +2,9 @@
 #include "demo.h"
 #ifdef OPENLURA_VC4
 #include "../vc4/vc4_backend.h"
+#endif
+#ifdef OPENLURA_WII
+#include "../gx/gx_backend.h"
 #endif 
 #ifdef OPENLURA_VC4
 #include "../vc4/vc4_tess.h"
@@ -32,6 +35,8 @@ static const DemoEvent SCRIPT[] = {
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — TIZEN 5" },
 #elif defined(OPENLURA_UEFI)
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — UEFI GOP" },
+#elif defined(OPENLURA_WII)
+  {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — NINTENDO WII GX" },
 #else
   {  0.0f, DemoEvent::CAP,     0, 0, 0, "OPENLURA — DESKTOP GL" },
 #endif
@@ -85,6 +90,8 @@ static const char* const PHRASES[] = {
   "Я живу на Tizen 5 — рисую себя треугольниками!",
 #elif defined(OPENLURA_UEFI)
   "Я живу прямо в UEFI BIOS — без операционной системы!",
+#elif defined(OPENLURA_WII)
+  "Я живу на Nintendo Wii GX — рисую себя треугольниками!",
 #else
   "Я живу на OpenGL — рисую себя треугольниками!",
 #endif
@@ -104,6 +111,11 @@ static float s_fpsSmooth = 60.0f;
 static uint32_t s_lastVerts = 0;
 
 void Demo::layout(float& scale, float& ox, float& oy) const {
+#ifdef OPENLURA_WII
+  scale = fminf((float)screenW / 1000.0f, (float)screenH / 640.0f) * 0.86f;
+  ox = ((float)screenW - 1000.0f * scale) * 0.5f;
+  oy = ((float)screenH - 640.0f * scale) * 0.5f + 4.0f;
+#else
   if (screenW != 1000 || screenH != 640) {
     scale = (float)screenW / 1000.0f;
     ox = 0.0f;
@@ -117,6 +129,7 @@ void Demo::layout(float& scale, float& ox, float& oy) const {
   ox = ((float)screenW - 1000.0f * scale) * 0.5f;
     oy = ((float)screenH - 640.0f * scale) * 0.5f;
   }
+#endif
 }
 
 void Demo::toViewBox(float sx, float sy, float& vx, float& vy) const {
@@ -322,19 +335,33 @@ void Demo::render(Scene& s) {
   snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_UEFI)
   snprintf(hudL, sizeof(hudL), "UEFI GOP · %d FPS", (int)(s_fpsSmooth + 0.5f));
+#elif defined(OPENLURA_WII)
+  if (g_wiiRawFps > 0)
+    snprintf(hudL, sizeof(hudL), "Wii GX · %d FPS (RAW %d)", (int)(s_fpsSmooth + 0.5f), g_wiiRawFps);
+  else
+    snprintf(hudL, sizeof(hudL), "Wii GX · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #else
   snprintf(hudL, sizeof(hudL), "OpenLura · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #endif
   RGBA hudCol = {195, 210, 250, 240};
+  #ifdef OPENLURA_WII
+  float hudSc = 0.86f;
+#else
   float hudSc = portrait ? 1.08f : 1.15f;
+#endif
   drawText(s, small, hudL, 18.0f, 28.0f, hudSc, hudCol, false);
 
   if (attract) snprintf(hudR, sizeof(hudR), "AUTO · %uV", (unsigned)s_lastVerts);
   else snprintf(hudR, sizeof(hudR), "%d/%d · %uV", carouselIdx + 1, CAROUSEL_COUNT, (unsigned)s_lastVerts);
   drawText(s, small, hudR, (float)screenW - 18.0f - small.textWidth(hudR, hudSc), 28.0f, hudSc, hudCol, false);
 
+  #ifdef OPENLURA_WII
+  float titleY = 66.0f;
+  float subY   = 102.0f;
+#else
   float titleY = portrait ? (cy - 255.0f) : 74.0f;
   float subY   = portrait ? (cy - 212.0f) : 118.0f;
+#endif
   float maxW   = (float)screenW - 48.0f;
 
   if (capBig && capBig[0] == 1) {
@@ -351,6 +378,10 @@ void Demo::render(Scene& s) {
     drawText(s, big, "OpenLura - Tizen 5", cx, titleY, 0.95f, c1);
     drawText(s, small, "left/right — emotions · OK — auto/manual", cx, subY, 0.92f, c2);
     drawText(s, small, "up/down — hop/yawn · play/blue — speak · red — dizzy", cx, subY + 26.0f, 0.92f, c2);
+#elif defined(OPENLURA_WII)
+    drawText(s, big, "OpenLura Nintendo Wii GX", cx, titleY, 0.86f, c1);
+    drawText(s, small, "point IR — gaze/pet · A — boop · - — mode", cx, subY, 0.78f, c2);
+    drawText(s, small, "D-Pad — emotions · shake — dizzy · Power — off", cx, subY + 22.0f, 0.78f, c2);
 #else
     drawText(s, big, "OpenLura Desktop GL", cx, titleY, 0.95f, c1);
     drawText(s, small, "click — boop · double-click — mode · drag — pet", cx, subY, 0.92f, c2);
@@ -359,11 +390,19 @@ void Demo::render(Scene& s) {
   } else if (capBig && capBig[0]) {
     float a = capAge < 0.25f ? capAge / 0.25f : 1.0f;
     float bw = big.textWidth(capBig, 1.0f);
+    #ifdef OPENLURA_WII
+    float bSc = (bw > maxW && bw > 1.0f) ? (maxW / bw) : 0.86f;
+#else
     float bSc = (bw > maxW && bw > 1.0f) ? (maxW / bw) : (portrait ? 0.92f : 1.1f);
+#endif
     drawText(s, big, capBig, cx, titleY, bSc, withAlpha((RGBA){245, 247, 252, 255}, a));
     if (capSmall && capSmall[0]) {
       float sw = small.textWidth(capSmall, 1.0f);
+      #ifdef OPENLURA_WII
+      float sSc = (sw > maxW && sw > 1.0f) ? (maxW / sw) : 0.86f;
+#else
       float sSc = (sw > maxW && sw > 1.0f) ? (maxW / sw) : (portrait ? 1.05f : 1.10f);
+#endif
       drawText(s, small, capSmall, cx, subY, sSc, withAlpha((RGBA){139, 160, 235, 255}, a * 0.9f));
     }
   }
@@ -374,14 +413,22 @@ void Demo::render(Scene& s) {
   drawText(s, big, "<", 26.0f, cy + 12.0f, portrait ? 0.85f : 1.05f, hintL, true);
   drawText(s, big, ">", (float)screenW - 26.0f, cy + 12.0f, portrait ? 0.85f : 1.05f, hintR, true);
 #else
+#ifdef OPENLURA_WII
+  drawText(s, big, "<", 42.0f, cy + 10.0f, 0.82f, hintL, true);
+  drawText(s, big, ">", (float)screenW - 42.0f, cy + 10.0f, 0.82f, hintR, true);
+#else
   drawText(s, big, "<", 54.0f, cy + 12.0f, 1.05f, hintL, true);
   drawText(s, big, ">", (float)screenW - 54.0f, cy + 12.0f, 1.05f, hintR, true);
+#endif
 #ifdef OPENLURA_UEFI
   drawText(s, small, "Arrows Emotion/Gesture  ·  Space Auto/Manual  ·  1 Speak  ·  2 React  ·  3 Dizzy  ·  Esc Exit",
            cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);
 #elif defined(OPENLURA_TIZEN)
   drawText(s, small, "Left/Right Emotion  ·  OK Auto/Manual  ·  Up/Down Hop/Yawn  ·  Play/Blue Speak  ·  Red Dizzy",
            cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);
+#elif defined(OPENLURA_WII)
+  drawText(s, small, "D-Pad Emotion  ·  - Auto/Manual  ·  1 Speak  ·  2 React  ·  Shake Dizzy  ·  A Pet",
+           cx, (float)screenH - 18.0f, 0.74f, (RGBA){150, 168, 215, 165}, true);
 #else
   drawText(s, small, "<- / -> Emotion  ·  Space Auto/Manual  ·  1 Speak  ·  2 React  ·  S / Shake Dizzy  ·  Drag Pet",
            cx, (float)screenH - 22.0f, 0.92f, (RGBA){150, 168, 215, 165}, true);

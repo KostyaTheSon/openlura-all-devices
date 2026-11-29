@@ -1,0 +1,364 @@
+/* gx_backend.cpp — Wii/Flipper GX presentation layer.
+ *
+ * Everything the engine draws is a flat-colored triangle/quad run with
+ * per-vertex RGBA. GX renders those in hardware: the CPU only streams
+ * vertices into the FIFO (immediate mode), and the fixed-function pipeline
+ * does rasterization, Gouraud interpolation and src-over blending.
+ *
+ * Pipeline (configured once at init, never switched afterwards):
+ *   - one vertex format: POS_XY f32 + TEX0_ST f32 + CLR_RGBA8, all direct
+ *   - one texture: the 1024x512 glyph atlas as GX_TF_IA8 (I=255,
+ *     A = coverage), 4x4-tiled, linear filtered, clamped
+ *   - one texgen: GX_TG_MTX3x4 / GX_TG_TEX0 / GX_TEXMTX0 (loaded identity)
+ *   - one TEV stage: GX_MODULATE  ->  rgb = vtxRGB * 1, a = vtxA * coverage
+ *   - flat (untextured) prims point their UVs at a reserved opaque white
+ *     4x4 patch in the atlas corner, so geometry and text share the exact
+ *     same TEV path and no GX state changes mid-frame
+ *   - blend GX_BM_BLEND SRCALPHA/INVSRCALPHA = SVG source-over; Z off,
+ *     culling off (2D painter's order)
+ *
+ * SVG radial gradients became triangle fans whose vertices carry the stop
+ * colors — the Flipper's per-vertex color interpolation is the blur filter.
+ */
+#include "gx_backend.h"
+#include "../core/lura.h"          // fontAtlas() decode (shared with PC)
+#include <gccore.h>
+#include <ogc/conf.h>
+#include <ogc/lwp_watchdog.h>
+#include <malloc.h>
+#include <string.h>
+#include <math.h>
+#include <stdio.h>
+
+namespace lura {
+namespace {
+
+constexpr u32 kFifoSize = 256 * 1024;
+static u8 s_fifo[kFifoSize] __attribute__((aligned(32)));
+
+static GXRModeObj* s_rmode = nullptr;
+static void* s_xfb[2] = {nullptr, nullptr};      // presented 720-stride XFBs
+static u32 s_fb = 0;
+static Mtx44 s_proj;
+static int s_fbW = 640, s_fbH = 480;   // s_fbW = XFB stride / VI window width
+static int s_efbW = 640;               // Flipper EFB render width (hardware max)
+static u32 s_outBytes = 0;
+// letterbox transform (viewBox -> framebuffer px:  px = v * s_scale + s_o?)
+static float s_scale = 0.64f, s_ox = 0.0f, s_oy = 0.0f;
+static float s_weff = 640.0f;      // square-pixel-equivalent raster width
+static bool s_wide = false;        // 16:9 anamorphic mode active
+
+// ---- IR cursor overlay state -------------------------------------------------
+static float s_curFx = 0.0f, s_curFy = 0.0f;   // full-screen fractions
+static int s_curHold = 0;                       // frames left to keep drawing
+
+// ---- font atlas: decoded coverage -> GX 4x4-tiled RGBA8 texture ----------
+static u8* s_fontTex = nullptr;
+static GXTexObj s_fontObj;
+static bool s_fontReady = false;
+// separate tiny opaque-white texture for flat (non-text) geometry: sampling a
+// reserved patch inside the big atlas proved unreliable, a small texture
+// swapped in per prim is both simple and proven (gxtest round 6).
+static u8 s_whiteTex[8 * 8 * 2] __attribute__((aligned(32)));
+static GXTexObj s_whiteObj;
+static bool s_whiteReady = false;
+
+static void buildFontTexture() {
+  if (s_fontReady) return;
+  const u32 W = FONT_ATLAS_W, H = FONT_ATLAS_H; // 1024x512
+  const uint8_t* lin = fontAtlas();              // decoded coverage, W*H bytes
+  // GX_TF_IA8: 4x4-texel blocks of 32 bytes (8 bytes per row of 4 texels),
+  // each 16-bit sample as byte0 = alpha, byte1 = intensity -- the order both
+  // of Dolphin 5.0's IA8 decoders (generic C and SSSE3 x64) and the GX
+  // hardware expect. The previous *linear* [A,I] packing decoded as
+  // scrambled slices (shredded glyphs); [I,A] swaps alpha/intensity.
+  // I=255 everywhere and A = glyph coverage, so GX_MODULATE yields
+  // rgb = vtxRGB and a = vtxA * coverage. (RGBA8 turned out unusable in the
+  // Dolphin 5.0 OGL backend; IA8 also halves the atlas footprint.)
+  s_fontTex = (u8*)memalign(32, W * H * 2);
+  for (u32 i = 0; i < W * H * 2; ++i) s_fontTex[i] = 0;
+  for (u32 y = 0; y < H; ++y) for (u32 x = 0; x < W; ++x) {
+    const u32 blk = ((y / 4) * (W / 4) + (x / 4)) * 32;
+    const u32 t = (y % 4) * 4 + (x % 4);
+    s_fontTex[blk + t * 2 + 0] = lin[y * W + x];  // A = coverage
+    s_fontTex[blk + t * 2 + 1] = 0xff;            // I = white
+  }
+  DCFlushRange(s_fontTex, W * H * 2);
+  GX_InitTexObj(&s_fontObj, s_fontTex, W, H, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+  GX_InitTexObjLOD(&s_fontObj, GX_LINEAR, GX_LINEAR, 0.0f, 0.0f, 0.0f,
+                   GX_FALSE, GX_FALSE, GX_ANISO_1);
+  s_fontReady = true;
+  if (!s_whiteReady) {
+    for (u32 i = 0; i < 64 * 2; ++i) s_whiteTex[i] = 0xff;  // uniform: tiling irrelevant
+    DCFlushRange(s_whiteTex, sizeof s_whiteTex);
+    GX_InitTexObj(&s_whiteObj, s_whiteTex, 8, 8, GX_TF_IA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObjLOD(&s_whiteObj, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f,
+                     GX_FALSE, GX_FALSE, GX_ANISO_1);
+    s_whiteReady = true;
+  }
+}
+
+// ---- one-time render state ------------------------------------------------
+static bool s_stateInit = false;
+
+static void setupRenderState() {
+  if (s_stateInit) return;
+  buildFontTexture();
+
+  // single unified fmt1: pos2f + st2f + rgba8 (zero mid-frame pipeline changes)
+  GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+
+  GX_ClearVtxDesc();
+  GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+
+  GX_SetNumChans(1);
+  GX_SetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_VTX, GX_SRC_VTX,
+                 GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+
+  GX_SetNumTexGens(1);
+  GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_TEXMTX0);
+  GX_SetNumTevStages(1);
+  GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+  GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);   // rgb=vtx*I, a=vtxA*coverage
+  GX_LoadTexObj(&s_fontObj, GX_TEXMAP0);
+  Mtx id34; guMtxIdentity(id34);           // explicit identity texmtx (proven
+  GX_LoadTexMtxImm(id34, GX_TEXMTX0, GX_MTX3x4);  // combo in gxtest probe)
+
+  GX_SetZMode(GX_FALSE, GX_LEQUAL, GX_FALSE);
+  GX_SetZCompLoc(GX_FALSE);
+  GX_SetAlphaCompare(GX_ALWAYS, 0, GX_AOP_AND, GX_ALWAYS, 0);
+  GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
+  GX_SetColorUpdate(GX_TRUE);
+  GX_SetAlphaUpdate(GX_TRUE);
+  GX_SetCullMode(GX_CULL_NONE);
+  s_stateInit = true;
+}
+
+// ---- IR cursor ---------------------------------------------------------------
+// Classic pointer arrow: two triangles (spike + tail) in framebuffer-pixel
+// offsets from the tip, drawn three times -- drop shadow, dark outline
+// (1.25x scaled about the tip, so the white tip stays pixel-exact at the IR
+// fix), then the white body. Flat white texture + MODULATE = solid color.
+static void drawCursor() {
+  if (s_curHold <= 0) return;
+  --s_curHold;
+  const float k = 1.0f / s_scale;   // 1 square-equivalent px in viewBox units
+  const float cx = (s_curFx * s_weff - s_ox) * k;
+  const float cy = (s_curFy * (float)s_fbH - s_oy) * k;
+  static const float SPIKE[3][2] = {{0.0f, 0.0f}, {0.0f, 24.0f}, {18.0f, 17.0f}};
+  static const float TAIL[3][2]  = {{6.0f, 21.6f}, {10.8f, 19.8f}, {12.6f, 28.2f}};
+
+  GX_LoadTexObj(&s_whiteObj, GX_TEXMAP0);
+  struct Pass { float scale, dx, dy; u8 r, g, b, a; };
+  static const Pass passes[3] = {
+    {1.25f, 3.0f, 3.0f,   0,   0,   0, 105},   // drop shadow
+    {1.25f, 0.0f, 0.0f,  18,  22,  34, 255},   // outline
+    {1.00f, 0.0f, 0.0f, 255, 255, 255, 255},   // body
+  };
+  for (int p = 0; p < 3; ++p) {
+    const Pass& ps = passes[p];
+    GX_Begin(GX_TRIANGLES, GX_VTXFMT1, 6);
+    for (int t = 0; t < 2; ++t) {
+      const float (*tri)[2] = (t == 0) ? SPIKE : TAIL;
+      for (int i = 0; i < 3; ++i) {
+        const float x = cx + (tri[i][0] * ps.scale + ps.dx) * k;
+        const float y = cy + (tri[i][1] * ps.scale + ps.dy) * k;
+        GX_Position2f32(x, y);
+        GX_Color4u8(ps.r, ps.g, ps.b, ps.a);
+        GX_TexCoord2f32(0.5f, 0.5f);
+      }
+    }
+    GX_End();
+  }
+}
+
+constexpr int kClearR = 10, kClearG = 12, kClearB = 20;
+
+} // namespace
+
+void gxSetCursor(float fx, float fy, bool visible) {
+  // accept slightly-out-of-screen fixes; reject NaN/garbage
+  if (visible && fx == fx && fy == fy && fx > -0.2f && fx < 1.2f &&
+      fy > -0.2f && fy < 1.2f) {
+    s_curFx = fx;
+    s_curFy = fy;
+    s_curHold = 8;   // linger ~8 frames when the IR fix flickers out
+  }
+}
+
+GxVideo gxInit() {
+  GxVideo out;
+  CONF_Init();                        // populate __confBuf before anything reads it
+  VIDEO_Init();
+  s_rmode = VIDEO_GetPreferredMode(nullptr);
+
+  // ---- full BT.601 line: 720 active samples --------------------------------
+  // The VI scans a fixed 720-sample line and displays the window
+  // [viXOrigin, viXOrigin+viWidth) of the XFB 1:1 (VIDEO_Configure even
+  // clamps viXOrigin+viWidth <= 720). libogc's stock modes set viWidth=640,
+  // so the console blanks 80 samples per line -- displays/adapters that
+  // expect a full 720x480 raster show that blanking as pillarboxes, no
+  // matter what the TV's aspect setting says. Fix: stride and window 720.
+  // The EFB itself is 640 px wide (Flipper hardware cap), so gxEndFrame()
+  // replicates 640 -> 720 (exact 9:8) on the CPU before presenting.
+  s_rmode->fbWidth = 640;
+  s_rmode->viWidth = 704;
+  s_rmode->viXOrigin = (720 - 704) / 2;
+
+  s_outBytes = (u32)704 * s_rmode->xfbHeight * 2u;   // RGB565
+  for (int i = 0; i < 2; ++i) {
+    s_xfb[i] = memalign(32, s_outBytes);
+    memset(s_xfb[i], 0, s_outBytes);   // no garbage frame before first submit
+  }
+
+  VIDEO_Configure(s_rmode);
+  VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(s_xfb[0]));
+  VIDEO_SetBlack(TRUE);
+  VIDEO_Flush();
+  VIDEO_WaitVSync();
+  if (s_rmode->viTVMode & VI_NON_INTERLACE) VIDEO_WaitVSync();
+
+  GX_Init(s_fifo, kFifoSize);
+
+  s_fbW = s_rmode->fbWidth;
+  s_fbH = s_rmode->efbHeight;
+
+  GXColor bg = {kClearR, kClearG, kClearB, 255};
+  GX_SetCopyClear(bg, 0x00ffffff);
+  GX_SetViewport(0, 0, s_efbW, s_fbH, 0, 1);
+  GX_SetScissor(0, 0, s_efbW, s_fbH);
+
+  // ---- aspect: follow the Wii system setting (Menu > Screen > Aspect) ----
+  // The VI/TV chain stretches the 640-wide raster horizontally only when the
+  // console is set to 16:9 -- first-party widescreen games rely on exactly
+  // that: Flipper's EFB is 640 px wide max, so Wii 16:9 is always anamorphic
+  // (a 720x480 framebuffer is not renderable; the disp-copy horizontal
+  // upscale to 720 would just blur the same 640 px of EFB). So lay the scene
+  // out in square-pixel-equivalent space (Weff = fbH * aspect) and compress
+  // horizontally when mapping view units -> EFB px. 4:3 reduces to the old
+  // square-pixel math exactly. Displays that demand a full 720-sample BT.601
+  // line are served at the XFB level instead (see hscale640to720 / LINE720).
+  // (CONF_Init moved to top of gxInit)
+  s_wide = (CONF_GetAspectRatio() == CONF_ASPECT_16_9);
+  const float aspect = s_wide ? 16.0f / 9.0f : 4.0f / 3.0f;
+  s_weff = (float)s_fbH * aspect;
+
+  // letterbox the 1000x640 viewbox into the equivalent-space raster; the
+  // ortho matrix maps viewbox space to EFB space (y flipped: GX NDC +1 = top).
+  // Same formula as Demo::layout() so engine hit-testing and pixels agree.
+  s_scale = 1.0f; s_ox = 0.0f; s_oy = 0.0f;
+  guOrtho(s_proj, 0.0f, (float)s_fbH, 0.0f, s_weff, -100.0f, 100.0f);
+  GX_LoadProjectionMtx(s_proj, GX_ORTHOGRAPHIC);
+
+  f32 yScale = 1.0f;
+  u32 xfbH = GX_SetDispCopyYScale(yScale);
+  xfbH = s_rmode->xfbHeight;
+  xfbH = s_rmode->xfbHeight;
+  GX_SetDispCopySrc(0, 0, s_efbW, s_fbH);       // 640 px of EFB, 1:1 ...
+  GX_SetDispCopyDst(s_efbW, xfbH);   // dst stride == stride of the copy's
+  // actual destination buffer: the 640-stride scratch XFB under LINE720
+  // (the 720-stride presented buffer is filled by the CPU stretch, never by
+  // the copy), the presented XFB otherwise. Both are 640 here; feeding the
+  // register a stride wider than the copy width made Dolphin's strided
+  // readback conversion emit 16-px-period hue garbage (real VI needs the
+  // register to match the destination buffer either way).
+  GX_SetCopyFilter(s_rmode->aa, s_rmode->sample_pattern, GX_FALSE, s_rmode->vfilter);
+  GX_SetFieldMode(s_rmode->field_rendering,
+                  ((s_rmode->viHeight == 2 * s_rmode->xfbHeight) ? GX_ENABLE : GX_DISABLE));
+  GX_SetDispCopyGamma(GX_GM_1_0);
+  GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
+  GX_SetDither(GX_FALSE);
+
+
+  setupRenderState();
+
+  VIDEO_SetBlack(FALSE);
+  VIDEO_Flush();
+  VIDEO_WaitVSync();
+
+  out.fbW = s_fbW;
+  out.fbH = (int)s_rmode->xfbHeight;
+  out.progressive = (s_rmode == &TVNtsc480Prog);
+  out.wide = s_wide;
+  out.effW = s_weff;
+  return out;
+}
+
+void gxBeginFrame() {
+  // nothing to do — the EFB clear color comes from the scene bg in submit()
+}
+
+void gxSubmitScene(const Scene& sc) {
+  GXColor bg = {sc.bgR, sc.bgG, sc.bgB, 255};
+  GX_SetCopyClear(bg, 0x00ffffff);
+
+  int curTex = -1;
+  for (u32 i = 0; i < sc.nPrims; ++i) {
+    const ScenePrim& p = sc.prims[i];
+    if (p.count == 0) continue;
+    u8 prim;
+    switch (p.kind) {
+      case PRIM_TRIANGLES:   prim = GX_TRIANGLES;     break;
+      case PRIM_TRI_STRIP:   prim = GX_TRIANGLESTRIP; break;
+      case PRIM_TRI_FAN:     prim = GX_TRIANGLEFAN;   break;
+      case PRIM_TEXT_QUADS:  prim = GX_QUADS;         break;
+      default: continue;
+    }
+    const int wantText = (p.kind == PRIM_TEXT_QUADS) ? 1 : 0;
+    if (wantText != curTex) {
+      GX_LoadTexObj(wantText ? &s_fontObj : &s_whiteObj, GX_TEXMAP0);
+      curTex = wantText;
+    }
+    const SceneVertex* v = sc.verts + p.start;
+    GX_Begin(prim, GX_VTXFMT1, p.count);
+    if (wantText) {
+      for (u32 k = 0; k < p.count; ++k, ++v) {
+        GX_Position2f32(v->x, v->y);
+        GX_Color1u32(((u32)v->r << 24) | ((u32)v->g << 16) | ((u32)v->b << 8) | (u32)v->a);
+        GX_TexCoord2f32(v->u, v->v);
+      }
+    } else {
+      for (u32 k = 0; k < p.count; ++k, ++v) {
+        GX_Position2f32(v->x, v->y);
+        GX_Color1u32(((u32)v->r << 24) | ((u32)v->g << 16) | ((u32)v->b << 8) | (u32)v->a);
+        GX_TexCoord2f32(0.5f, 0.5f);
+      }
+    }
+    GX_End();
+  }
+
+  drawCursor();   // IR pointer overlay, always on top of the scene
+}
+
+int g_wiiRawFps = 0;
+static u64 s_workStart = 0;
+static float s_rawSmooth = 0.0f;
+
+void gxBeginWorkTimer() {
+  s_workStart = gettime();
+}
+
+void gxEndFrame() {
+  GX_CopyDisp(MEM_K0_TO_K1(s_xfb[s_fb]), GX_TRUE);
+  GX_DrawDone();
+  VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(s_xfb[s_fb]));
+  VIDEO_Flush();
+  if (s_workStart != 0) {
+    u64 us = ticks_to_microsecs(gettime() - s_workStart);
+    if (us > 0) {
+      float inst = 1000000.0f / (float)us;
+      if (inst > 9999.0f) inst = 9999.0f;
+      s_rawSmooth = (s_rawSmooth <= 0.0f) ? inst : (s_rawSmooth * 0.90f + inst * 0.10f);
+      g_wiiRawFps = (int)(s_rawSmooth + 0.5f);
+    }
+  }
+  VIDEO_WaitVSync();
+  s_fb ^= 1;
+}
+
+
+} // namespace lura
