@@ -33,6 +33,7 @@
 * **Виджет рабочего стола с 2× суперсэмплингом (`LuraWidgetProvider`):** Интерактивный виджет Android, переключающий по нажатию все **52 эмоции** с рендером в двойном разрешении и сглаживающим даунсэмплингом.
 * **Порт для телевизоров Samsung Tizen 5.0+ (`OpenLura-Tizen5.wgt`):** Сборка под **Samsung Smart TV** (протестировано на **UE43RU7200UXRU**, `Tizen 5.0` / Chromium M63 WebView) в нативном **1920×1080** на базе Emscripten, понижения байткода `wasm-opt` до MVP 1.0, транспиляции `esbuild` под ES2017 и собственного батчера WebGL1 на **2 draw call'а** (`source/tizen/tizen_gl_backend.cpp`). Упаковывается и подписывается XML-DSig через `sign_wgt.py` без установки многогигабайтного Tizen Studio.
 * **Bare-Metal UEFI порт (`BOOTX64.EFI` / `openlura-uefi.img`):** Автономное `x86_64` UEFI-приложение, вызывающее `ExitBootServices` для полного захвата железа **без ОС** и без зависимости от EDK2/GNU-EFI (`source/uefi/uefi_libc.cpp`). Вручную включает FPU и SSE через регистры `CR0`/`CR4`, калибрует тайминг кадров через `rdtsc`, растеризует напрямую в линейный GOP-фреймбуфер (`1920×1080` с учётом `PixelsPerScanLine`) и опрашивает порты контроллера i8042 для PS/2 клавиатуры и мыши (`source/uefi/ps2_input.h`).
+* **Порт для Nintendo Wii GX (`openlura_gx.dol`):** Нативная homebrew-сборка для **Nintendo Wii** (`Broadway` PowerPC 729 МГц + `Hollywood/Flipper GX` 243 МГц) на базе `devkitPPC` / `libogc`. Рендерит 24-битный `RGB8_Z24` EFB в 16:9 (`704×480` BT.601) с 32-битной упаковкой цветов в Write-Gather Pipe, адаптивной тесселяцией, счётчиком безлимитного `RAW FPS`, полным управлением **Wiimote IR / акселерометром / крестовиной** и корректным выключением по **кнопке Power на консоли и Wiimote**.
 * **Нативный десктопный OpenGL-порт (`openlura_pc_gl`):** Самостоятельная сборка на **GLFW + OpenGL** с `4× MSAA`, безлимитным рендером (**6 400+ FPS**), читаемым счётчиком кадров (`8 Гц`) и собственным десктопным HUD.
 
 ---
@@ -44,6 +45,7 @@
 | **Samsung Galaxy Ace `GT-S5830i`** (2011) | Broadcom `BCM21553` (`ARM11` 832 МГц + `VideoCore IV` 2-QPU @ 120 МГц, `1.92 GFLOPS`) | OpenGL ES 2.0 (`TBDR` + `FP32` QPU) | **3** | **0** | **1,000+ RAW FPS** |
 | **Телевизор Samsung `UE43RU7200`** (2019) | Samsung `Kant-M2` (`ARMv7` + `Mali-G51` @ `1920×1080`) | WebGL 1.0 + WASM MVP 1.0 (`2-call batch`) | **2** | **1** (шрифт) | **50–60 FPS** (VSync) |
 | **Bare-Metal UEFI (`x86_64`)** | Любой `x86_64` ПК / VM с UEFI GOP (`1920×1080`) | Автономный CPU софт-растеризатор (`MMIO GOP`) | **0** (прямой FB) | **0** | **60 FPS** (по `rdtsc`) |
+| **Nintendo Wii** (2006) | IBM `Broadway` (`729 МГц`) + ATI `Hollywood GX` (`243 МГц`) | Нативный `libogc` GX Fixed-Function FIFO (`24-bit RGB8 EFB`) | **1** (Immediate) | **2** (шрифт + белый) | **60 FPS** (`320–460+ RAW`) |
 | **Десктопный ПК (Linux)** | Современный x86_64 CPU + OpenGL GPU | Desktop OpenGL + `GLFW` (`4× MSAA`) | **3** | **0** | **6 400+ FPS** |
 
 ---
@@ -66,7 +68,7 @@
 
 ### 1. Десктопный ПК (`GLFW + OpenGL`)
 ```sh
-make -f Makefile.pc_gl -j\$(nproc)
+make -f Makefile.pc_gl -j$(nproc)
 ./openlura_pc_gl
 ```
 
@@ -92,4 +94,11 @@ make -f Makefile.uefi
 # Собирает автономный BOOTX64.EFI и загрузочный GPT-образ openlura-uefi.img (с \EFI\BOOT\BOOTX64.EFI + startup.nsh).
 # Запуск напрямую в QEMU + OVMF (автопоиск прошивки OVMF и /dev/kvm):
 make -f Makefile.uefi qemu
+```
+
+### 5. Nintendo Wii (`devkitPPC` + `libogc` GX)
+Требуется установленный `devkitPro` (`devkitPPC` и `libogc`) с переменной окружения `DEVKITPRO`:
+```sh
+make -f Makefile.wii -j\$(nproc)
+# Собирает openlura_gx.dol для запуска через Homebrew Channel на реальной Wii или в эмуляторе Dolphin.
 ```
