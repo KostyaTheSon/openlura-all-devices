@@ -66,8 +66,12 @@ static EM_BOOL onMouseUp(int, const EmscriptenMouseEvent*, void*) {
     return EM_TRUE;
 }
 
+extern "C" int g_tizenRawFps = 0;
+static double s_tizenRawSmooth = 0.0;
+
 static void mainLoop() {
-    double now = emscripten_get_now() * 0.001;
+    double t0 = emscripten_get_now();
+    double now = t0 * 0.001;
     float dt = (float)(now - g_lastT);
     g_lastT = now;
     if (dt <= 0.0f) dt = 1.0f / 60.0f;
@@ -81,6 +85,23 @@ static void mainLoop() {
     g_scene.reset();
     g_demo.render(g_scene);
     lura::glBackendRender(g_scene);
+
+    double t1 = emscripten_get_now();
+    static double s_winStart = 0.0, s_accumWork = 0.0;
+    static int s_accumFrames = 0;
+    if (s_winStart <= 0.0) s_winStart = t0;
+    s_accumWork += (t1 - t0);
+    s_accumFrames++;
+    if (t1 - s_winStart >= 250.0 && s_accumFrames > 0) {
+        double effWork = (s_accumWork < 0.25) ? 0.25 : s_accumWork;
+        double inst = (s_accumFrames * 1000.0) / effWork;
+        if (inst > 9999.0) inst = 9999.0;
+        s_tizenRawSmooth = (s_tizenRawSmooth <= 0.0) ? inst : (s_tizenRawSmooth * 0.50 + inst * 0.50);
+        g_tizenRawFps = (int)(s_tizenRawSmooth + 0.5);
+        s_winStart = t1;
+        s_accumWork = 0.0;
+        s_accumFrames = 0;
+    }
 }
 
 int main() {
