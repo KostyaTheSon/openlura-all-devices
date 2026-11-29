@@ -52,15 +52,15 @@
 
 ## Controls
 
-| Action | PC Desktop (`openlura_pc_gl`) | Galaxy Ace `GT-S5830i` (`OpenLura-VC-IV.apk`) | Samsung Tizen 5 TV (`OpenLura-Tizen5.wgt`) | Bare-Metal UEFI (`BOOTX64.EFI`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Previous / Next Emotion** | `Left` / `Right` Arrow keys or click edges | Tap left/right edges (`<` / `>`) or swipe horizontally | `Left` / `Right` D-pad or `Ch-` / `Ch+` | `Left` / `Right` PS/2 Arrow keys |
-| **Hop / Yawn Gestures** | `Up` / `Down` Arrow keys | Swipe vertically | `Up` / `Down` D-pad or `Green` / `Yellow` buttons | `Up` / `Down` PS/2 Arrow keys |
-| **Toggle `AUTO` / `MANUAL`** | `Space` key | Double-tap on face | `OK` / `Enter` button (or `0`) | `Space` key |
-| **Speak / Random Reaction** | `1` (Speak), `2` (Random reaction) | Tap face to poke / react | `Play/Pause` or `Blue` (`1` Speak), `Pause` (`2` React) | `1` (Speak), `2` (Random reaction) |
-| **Dizzy (`shaken`)** | `S` key or shake mouse cursor | Physically shake the phone (accelerometer) | `Red` button (or `3` / `S`) | `S` key or shake PS/2 mouse |
-| **Pet / Stroke / Eye Tracking** | Click & hold to pet, rub to stroke, move cursor | Touch & hold to pet, rub to stroke, drag | Pointer / Magic Remote drag & hold | PS/2 mouse click & hold / move cursor |
-| **Exit / Reset / Widget** | `Esc` / Close window | Tap widget to cycle all **52 emotions** | `Return` / `Back` button exits app | `Esc` triggers i8042 hardware reset (`0xFE`) |
+| Action | PC Desktop (`openlura_pc_gl`) | Galaxy Ace `GT-S5830i` (`OpenLura-VC-IV.apk`) | Samsung Tizen 5 TV (`OpenLura-Tizen5.wgt`) | Bare-Metal UEFI (`BOOTX64.EFI`) | Nintendo Wii (`openlura_gx.dol`) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Previous / Next Emotion** | `Left` / `Right` Arrow keys or click edges | Tap left/right edges (`<` / `>`) or swipe horizontally | `Left` / `Right` D-pad or `Ch-` / `Ch+` | `Left` / `Right` PS/2 Arrow keys | Wiimote `D-Pad Left` / `Right` |
+| **Hop / Yawn Gestures** | `Up` / `Down` Arrow keys | Swipe vertically | `Up` / `Down` D-pad or `Green` / `Yellow` buttons | `Up` / `Down` PS/2 Arrow keys | Wiimote `D-Pad Up` / `Down` |
+| **Toggle `AUTO` / `MANUAL`** | `Space` key | Wiimote `-` (Minus) button | Double-tap on face | `OK` / `Enter` button (or `0`) | `Space` key |
+| **Speak / Random Reaction** | `1` (Speak), `2` (Random reaction) | Wiimote `1` (Speak), `2` (React) | Tap face to poke / react | `Play/Pause` or `Blue` (`1` Speak), `Pause` (`2` React) | `1` (Speak), `2` (Random reaction) |
+| **Dizzy (`shaken`)** | `S` key or shake mouse cursor | Physically shake the phone (accelerometer) | `Red` button (or `3` / `S`) | `S` key or shake PS/2 mouse | Physically shake Wiimote (accelerometer) |
+| **Pet / Stroke / Eye Tracking** | Click & hold to pet, rub to stroke, move cursor | Touch & hold to pet, rub to stroke, drag | Pointer / Magic Remote drag & hold | PS/2 mouse click & hold / move cursor | Point Wiimote IR cursor + hold `A` |
+| **Exit / Reset / Widget** | `Esc` / Close window | Tap widget to cycle all **52 emotions** | `Return` / `Back` button exits app | `Esc` triggers i8042 hardware reset (`0xFE`) | `+` / `HOME` -> HBC; `Power` -> shutdown |
 
 ---
 
