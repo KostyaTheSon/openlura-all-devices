@@ -6,6 +6,7 @@
 #include "demo.h"
 #include "font_atlas.h"
 #include "ps2_input.h"
+#include "usb_power.h"
 
 #define EFIAPI __attribute__((ms_abi))
 typedef uint64_t EFI_STATUS;
@@ -185,7 +186,7 @@ extern "C" EFI_STATUS EFIAPI efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE* 
             if (!EFI_ERROR(bs->ExitBootServices(ImageHandle, mapKey))) break;
         }
     }
-    __asm__ __volatile__("cli"); g_ps2.init(w, h);
+    __asm__ __volatile__("cli"); uefi_os::enableUsbPortPower(); g_ps2.init(w, h);
     g_scene.verts = s_verts; g_scene.prims = s_prims; g_demo.init(0x4F535545ULL, w, h);
     uint64_t lastTsc = readTsc();
 
