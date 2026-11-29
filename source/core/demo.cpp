@@ -13,6 +13,8 @@
 #include <cstring>
 #include <cstdio>
 
+extern "C" int g_tizenRawFps;
+
 namespace lura {
 
 static inline float clampf(float v, float a, float b) { return v < a ? a : (v > b ? b : v); }
@@ -332,7 +334,10 @@ void Demo::render(Scene& s) {
   else
     snprintf(hudL, sizeof(hudL), "VC IV · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_TIZEN)
-  snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS", (int)(s_fpsSmooth + 0.5f));
+  if (g_tizenRawFps > 0)
+    snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS (RAW %d)", (int)(s_fpsSmooth + 0.5f), g_tizenRawFps);
+  else
+    snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_UEFI)
   snprintf(hudL, sizeof(hudL), "UEFI GOP · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_WII)
