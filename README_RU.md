@@ -43,7 +43,7 @@
 | Устройство | SoC / Графический чип | Графический API | Draw Calls / кадр | Текстуры | Реальная скорость |
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | **Samsung Galaxy Ace `GT-S5830i`** (2011) | Broadcom `BCM21553` (`ARM11` 832 МГц + `VideoCore IV` 2-QPU @ 120 МГц, `1.92 GFLOPS`) | OpenGL ES 2.0 (`TBDR` + `FP32` QPU) | **3** | **0** | **1,000+ RAW FPS** |
-| **Телевизор Samsung `UE43RU7200`** (2019) | Samsung `Kant-M2` (`ARMv7` + `Mali-G51` @ `1920×1080`) | WebGL 1.0 + WASM MVP 1.0 (`2-call batch`) | **2** | **1** (шрифт) | **50–60 FPS** (VSync) |
+| **Телевизор Samsung `UE43RU7200`** (2019) | Samsung `Muse-L` (`SDP1804` `ARMv7` + `Mali-G51` @ `1920×1080`) | WebGL 1.0 + WASM MVP 1.0 (`2-call batch`) | **2** | **1** (шрифт) | **50–60 FPS** (VSync) |
 | **Bare-Metal UEFI (`x86_64`)** | Любой `x86_64` ПК / VM с UEFI GOP (`1920×1080`) | Автономный CPU софт-растеризатор (`MMIO GOP`) | **0** (прямой FB) | **0** | **60 FPS** (по `rdtsc`) |
 | **Nintendo Wii** (2006) | IBM `Broadway` (`729 МГц`) + ATI `Hollywood GX` (`243 МГц`) | Нативный `libogc` GX Fixed-Function FIFO (`24-bit RGB8 EFB`) | **1** (Immediate) | **2** (шрифт + белый) | **60 FPS** (`320–460+ RAW`) |
 | **Десктопный ПК (Linux)** | Современный x86_64 CPU + OpenGL GPU | Desktop OpenGL + `GLFW` (`4× MSAA`) | **3** | **0** | **6 400+ FPS** |
