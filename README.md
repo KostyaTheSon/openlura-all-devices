@@ -33,7 +33,7 @@
 * **2× Supersampled Home-Screen Widget (`LuraWidgetProvider`):** Interactive Android widget cycling through all **52 emotions** on tap, rasterized at `2×` resolution with tent-filter downsampling for crisp anti-aliased edges.
 * **Samsung Tizen 5.0+ TV Port (`OpenLura-Tizen5.wgt`):** Built for **Samsung Smart TVs** (tested on **UE43RU7200UXRU**, `Tizen 5.0` / Chromium M63 WebView) at native **1920×1080** using Emscripten, `wasm-opt` MVP 1.0 bytecode lowering, `esbuild` ES2017 transpilation, and a custom 2-draw-call WebGL1 batcher (`source/tizen/tizen_gl_backend.cpp`). Packaged and XML-DSig signed directly via `sign_wgt.py` with zero Tizen Studio SDK bloat.
 * **Bare-Metal UEFI Port (`BOOTX64.EFI` / `openlura-uefi.img`):** Standalone `x86_64` UEFI application that calls `ExitBootServices` to take full hardware ownership with **zero OS** and zero EDK2/GNU-EFI bloat (`source/uefi/uefi_libc.cpp`). Manually enables `CR0`/`CR4` FPU & SSE registers, paces frames via `rdtsc`, rasterizes directly into the linear GOP framebuffer (`1920×1080` with `PixelsPerScanLine` stride handling), and polls i8042 PS/2 keyboard & mouse ports (`source/uefi/ps2_input.h`).
-* **Nintendo Wii GX Port (`openlura_gx.dol`):** Native homebrew build for **Nintendo Wii** (`Broadway` PowerPC 729 MHz + `Hollywood/Flipper GX` 243 MHz) using `devkitPPC` / `libogc`. Renders 24-bit `RGB8_Z24` EFB in 16:9 widescreen (`704×480` BT.601 active window) with 32-bit Write-Gather Pipe color packing, adaptive tessellation, live uncapped `RAW FPS` telemetry, full **Wiimote IR / accelerometer / D-Pad** controls, and clean **Console + Wiimote Power button** shutdown.
+* **Nintendo Wii GX Port (`openlura_gx.dol`):** Native homebrew build for **Nintendo Wii** (`Broadway` PowerPC 729 MHz + `Hollywood/Flipper GX` 243 MHz) using `devkitPPC` / `libogc`. Renders 24-bit `RGB8_Z24` EFB in 16:9 widescreen (`704×480` BT.601 active window) with 32-bit Write-Gather Pipe color packing, adaptive tessellation, live uncapped `RAW FPS` telemetry, full **Wiimote IR / accelerometer / D-Pad** controls, and clean **Console + Wiimote Power button** shutdown / standby.
 * **Native Desktop OpenGL Port (`openlura_pc_gl`):** Standalone **GLFW + OpenGL** build with `4× MSAA`, uncapped throughput (**6,400+ FPS**), human-readable `8 Hz` FPS averaging, and a dedicated desktop HUD.
 
 ---
@@ -60,7 +60,7 @@
 | **Speak / Random Reaction** | `1` (Speak), `2` (Random reaction) | Wiimote `1` (Speak), `2` (React) | Tap face to poke / react | `Play/Pause` or `Blue` (`1` Speak), `Pause` (`2` React) | `1` (Speak), `2` (Random reaction) |
 | **Dizzy (`shaken`)** | `S` key or shake mouse cursor | Physically shake the phone (accelerometer) | `Red` button (or `3` / `S`) | `S` key or shake PS/2 mouse | Physically shake Wiimote (accelerometer) |
 | **Pet / Stroke / Eye Tracking** | Click & hold to pet, rub to stroke, move cursor | Touch & hold to pet, rub to stroke, drag | Pointer / Magic Remote drag & hold | PS/2 mouse click & hold / move cursor | Point Wiimote IR cursor + hold `A` |
-| **Exit / Reset / Widget** | `Esc` / Close window | Tap widget to cycle all **52 emotions** | `Return` / `Back` button exits app | `Esc` triggers i8042 hardware reset (`0xFE`) | `+` / `HOME` -> HBC; `Power` -> shutdown |
+| **Exit / Reset / Widget** | `Esc` / Close window | Tap widget to cycle all **52 emotions** | `Return` / `Back` button exits app | `Esc` triggers i8042 hardware reset (`0xFE`) | `+` / `HOME` -> HBC; `Power` -> shutdown / standby |
 
 ---
 
