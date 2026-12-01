@@ -286,7 +286,7 @@ GxVideo gxInit() {
                   ((s_rmode->viHeight == 2 * s_rmode->xfbHeight) ? GX_ENABLE : GX_DISABLE));
   GX_SetDispCopyGamma(GX_GM_1_0);
   GX_SetPixelFmt(GX_PF_RGB8_Z24, GX_ZC_LINEAR);
-  GX_SetDither(GX_FALSE);
+  GX_SetDither(GX_TRUE);
 
 
   setupRenderState();
