@@ -14,6 +14,15 @@
 #include <cmath>
 #include <cstdlib>
 
+#include <array>
+#if defined(OPENLURA_NDS)
+#include <nds/ndstypes.h>
+#define sinf ndsFastSin
+#define cosf ndsFastCos
+#define atan2f ndsFastAtan2
+#define sqrtf ndsFastSqrt
+#endif
+
 namespace lura {
 
 static const float PI_ = 3.14159265358979323846f;
@@ -41,7 +50,9 @@ static float matUniformScale(const Mat2& m) {
 
 // ---------------------------------------------------------------- splines
 void sampleCubic(Vec2 p0, Vec2 c1, Vec2 c2, Vec2 p1, int steps, Vec2* out, int& oi) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII)
+#if defined(OPENLURA_NDS)
+  if (steps > 2) steps = 2;
+#elif defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII)
   if (steps > 4) steps = (steps + 1) / 2;
 #endif
   for (int s = 0; s < steps; s++) {
@@ -80,7 +91,7 @@ int sampleOpenCR(const Vec2* pts, int n, Vec2* out, int sub) {
 }
 
 int sampleQuad(Vec2 p0, Vec2 c1, Vec2 p1, int steps, Vec2* out) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII) || defined(OPENLURA_NDS)
   if (steps > 3) steps = (steps + 1) / 2;
 #endif
   out[0] = p0;
@@ -96,7 +107,23 @@ int sampleQuad(Vec2 p0, Vec2 c1, Vec2 p1, int steps, Vec2* out) {
 static inline Vec2 perp(Vec2 d) { return {-d.y, d.x}; }
 
 // Round cap: half-disc fan sharing exact ribbon endpoints (zero pinhole, zero double-alpha seam).
-static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col) {
+static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col, Vec2 eL = {0,0}, Vec2 eR = {0,0}, bool hasEnds = false) {
+#if defined(OPENLURA_NDS)
+  const int SEG = 4;
+  Vec2 n = perp(dir);
+  Vec2 e0 = hasEnds ? eL : vadd(p, vmul(n, w2));
+  Vec2 e1 = hasEnds ? eR : vsub(p, vmul(n, w2));
+  float ad = ndsFastAtan2(dir.y, dir.x);
+  if (!s.begin(PRIM_TRI_FAN, SEG + 2)) return;
+  s.vert(p.x, p.y, col.r, col.g, col.b, col.a);
+  s.vert(e0.x, e0.y, col.r, col.g, col.b, col.a);
+  for (int i = 1; i < SEG; ++i) {
+    float ang = ad + PI_ * 0.5f - PI_ * ((float)i / SEG);
+    s.vert(p.x + ndsFastCos(ang) * w2, p.y + ndsFastSin(ang) * w2, col.r, col.g, col.b, col.a);
+  }
+  s.vert(e1.x, e1.y, col.r, col.g, col.b, col.a);
+  s.end();
+#else
 #if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII)
   const int SEG = 5;
 #else
@@ -114,8 +141,10 @@ static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col) {
   }
   s.vert(e1.x, e1.y, col.r, col.g, col.b, col.a);
   s.end();
+#endif
 }
 
+#if !defined(OPENLURA_NDS)
 // Round join sector sharing exact miter endpoints (zero pinhole, zero double-alpha seam).
 static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, float w2, RGBA col) {
   float sgn = cross > 0 ? -1.0f : 1.0f; // outer side
@@ -126,7 +155,7 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
   while (da > PI_) da -= 2 * PI_;
   while (da < -PI_) da += 2 * PI_;
   int steps = (int)(fabsf(da) / 0.30f) + 1;
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII) || defined(OPENLURA_NDS)
   steps = (steps + 1) / 2;
   if (steps > 12) steps = 12;
 #else
@@ -143,12 +172,113 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
   s.end();
 }
 
+#endif
+
+#if defined(OPENLURA_NDS)
+
+#endif
 void strokePath(Scene& s, const Vec2* ptsIn, int nIn, bool closed, float w, RGBA col) {
+#if defined(OPENLURA_NDS)
+  if (nIn < 2 || w <= 0.02f || col.a == 0) return;
+  float w2 = w * 0.5f;
+  static std::array<Vec2, 512> pBuf, nrm;
+  if (nIn > 512) nIn = 512;
+  int n = 0;
+  for (int i = 0; i < nIn; ++i) {
+    Vec2 pt = *(ptsIn + i);
+    if (n == 0 || vlen(vsub(pt, pBuf.at(n - 1))) > 1e-3f) pBuf.at(n++) = pt;
+  }
+  if (closed && n > 1 && vlen(vsub(pBuf.at(0), pBuf.at(n - 1))) <= 1e-3f) n--;
+  if (n < 2) return;
+
+  int segs = closed ? n : (n - 1);
+  for (int i = 0; i < segs; ++i) {
+    Vec2 d = vnorm(vsub(pBuf.at((i + 1) % n), pBuf.at(i)));
+    nrm.at(i) = {-d.y, d.x};
+  }
+
+  bool inStrip = false;
+  auto pushPair = [&](Vec2 L, Vec2 R) {
+    if (!inStrip) {
+      if (!s.begin(PRIM_TRI_STRIP, (n + 2) * 2)) return;
+      inStrip = true;
+    }
+    s.vert(L.x, L.y, col.r, col.g, col.b, col.a);
+    s.vert(R.x, R.y, col.r, col.g, col.b, col.a);
+  };
+  auto flushStrip = [&]() { if (inStrip) { s.end(); inStrip = false; } };
+
+  for (int i = 0; i < n; ++i) {
+    Vec2 p = pBuf.at(i);
+    if (!closed && (i == 0 || i == n - 1)) {
+      Vec2 nr = (i == 0) ? nrm.at(0) : nrm.at(segs - 1);
+      pushPair({p.x + nr.x * w2, p.y + nr.y * w2}, {p.x - nr.x * w2, p.y - nr.y * w2});
+      continue;
+    }
+    Vec2 n0 = nrm.at((i - 1 + segs) % segs), n1 = nrm.at(i);
+    float turn = n0.x * n1.x + n0.y * n1.y;
+    if (turn < -0.5f) {
+      // Split ribbon cleanly at sharp corner (e.g. closed mouth corners) so no square miter spike forms
+      pushPair({p.x + n0.x * w2, p.y + n0.y * w2}, {p.x - n0.x * w2, p.y - n0.y * w2});
+      flushStrip();
+      Vec2 dIn = {-n0.y, n0.x}, dOut = {-n1.y, n1.x};
+      Vec2 bis = vnorm(vsub(dIn, dOut));
+      emitCap(s, p, (bis.x != 0 || bis.y != 0) ? bis : dIn, w2, col);
+      pushPair({p.x + n1.x * w2, p.y + n1.y * w2}, {p.x - n1.x * w2, p.y - n1.y * w2});
+    } else {
+      Vec2 m = {n0.x + n1.x, n0.y + n1.y};
+      float len2 = m.x * m.x + m.y * m.y;
+      float scale = w2;
+      if (len2 > 1e-6f) {
+        float inv = ndsFastInvSqrt(len2);
+        m.x *= inv; m.y *= inv;
+        float dot = m.x * n1.x + m.y * n1.y;
+        if (dot > 0.45f) scale = w2 / dot;
+      } else {
+        m = n1;
+      }
+      pushPair({p.x + m.x * scale, p.y + m.y * scale}, {p.x - m.x * scale, p.y - m.y * scale});
+    }
+  }
+  if (closed) {
+    Vec2 p0 = pBuf.at(0);
+    Vec2 n0 = nrm.at(segs - 1), n1 = nrm.at(0);
+    float turn = n0.x * n1.x + n0.y * n1.y;
+    if (turn < -0.5f) {
+      pushPair({p0.x + n0.x * w2, p0.y + n0.y * w2}, {p0.x - n0.x * w2, p0.y - n0.y * w2});
+      flushStrip();
+      Vec2 dIn = {-n0.y, n0.x}, dOut = {-n1.y, n1.x};
+      Vec2 bis = vnorm(vsub(dIn, dOut));
+      emitCap(s, p0, (bis.x != 0 || bis.y != 0) ? bis : dIn, w2, col);
+    } else {
+      Vec2 m = vnorm(vadd(n0, n1));
+      float dot = m.x * n1.x + m.y * n1.y;
+      float scale = (dot > 0.45f) ? (w2 / dot) : w2;
+      pushPair({p0.x + m.x * scale, p0.y + m.y * scale}, {p0.x - m.x * scale, p0.y - m.y * scale});
+      flushStrip();
+    }
+  } else {
+    flushStrip();
+    Vec2 d0 = {-nrm.at(0).y, nrm.at(0).x};
+    Vec2 d1 = {-nrm.at(segs - 1).y, nrm.at(segs - 1).x};
+    Vec2 p0 = pBuf.at(0), pN = pBuf.at(n - 1);
+    Vec2 l0 = {p0.x + nrm.at(0).x * w2, p0.y + nrm.at(0).y * w2};
+    Vec2 r0 = {p0.x - nrm.at(0).x * w2, p0.y - nrm.at(0).y * w2};
+    Vec2 lN = {pN.x + nrm.at(segs - 1).x * w2, pN.y + nrm.at(segs - 1).y * w2};
+    Vec2 rN = {pN.x - nrm.at(segs - 1).x * w2, pN.y - nrm.at(segs - 1).y * w2};
+    emitCap(s, p0, d0, w2, col, r0, l0, true);
+    emitCap(s, pN, {-d1.x, -d1.y}, w2, col, lN, rN, true);
+  }
+#else
   if (nIn < 2 || w <= 0.02f || col.a == 0) return;
   float w2 = w * 0.5f;
 
   // dedupe consecutive near-identical points (folded special-shape contours)
+#if defined(OPENLURA_NDS)
+  static Vec2 pts[2200];
+#else
   Vec2 pts[2200];
+#endif
   if (nIn > 2200) nIn = 2200;
   int n = 0;
   for (int i = 0; i < nIn; i++)
@@ -166,7 +296,11 @@ void strokePath(Scene& s, const Vec2* ptsIn, int nIn, bool closed, float w, RGBA
   };
 
   // linearize closed loops from a non-sharp point so the seam is a plain miter
+#if defined(OPENLURA_NDS)
+  static Vec2 q[2300];
+#else
   Vec2 q[2300];
+#endif
   int qn;
   bool closedUnwrapped = false;
   if (closed) {
@@ -269,6 +403,7 @@ void strokePath(Scene& s, const Vec2* ptsIn, int nIn, bool closed, float w, RGBA
     }
   }
   endStrip();
+#endif
 }
 
 void strokeShape(Scene& s, int shapeId, const Mat2& m, RGBA col, float wScale) {
@@ -336,7 +471,7 @@ float gradAlpha(const GradStop* stops, int n, float t) {
 void radialGradient(Scene& s, float cx, float cy, float rx, float ry,
                     RGBA color, const GradStop* stops, int nStops,
                     float opacity, int rings, int segs) {
-#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII)
+#if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI) || defined(OPENLURA_WII) || defined(OPENLURA_NDS)
   if (rings > 2) rings = (rings + 1) / 2;
   if (segs > 12) segs = (segs + 1) / 2;
 #endif

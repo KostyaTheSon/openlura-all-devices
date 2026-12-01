@@ -14,6 +14,15 @@
 #include <cmath>
 #include <cstdio>
 
+#include "tess.h"
+#if defined(OPENLURA_NDS)
+#define sinf ndsFastSin
+#define cosf ndsFastCos
+#define sqrtf ndsFastSqrt
+#define atan2f ndsFastAtan2
+#define expf ndsFastExp
+#endif
+
 namespace lura {
 
 float luraParticleFade(const Particle& p);
@@ -25,7 +34,11 @@ static inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
 // spiral eye shape (port of spiralAt) — verified against g_spiralSample
 void luraSpiralAt(float phase, float out[N][2]) {
   const int half = N / 2;
+#if defined(OPENLURA_NDS)
+  for (int i = 0; i < N; i += 2) {
+#else
   for (int i = 0; i < N; i++) {
+#endif
     float s = i < half ? (float)i / half : (float)(N - i) / half;
     float a = s * TAU * 2.1f + phase;
     float r = 0.06f + s * 0.88f;
@@ -63,10 +76,19 @@ static void eyePointsLocal(const Face& F, int side, float gx, float gy,
   if (hasSpiral) luraSpiralAt(F.spinPhase * mirror, spiral);
   float lean = 1.0f + gx * mirror * 0.05f; // eye on the gaze side grows slightly
 
+  static std::array<float, N> uCos, uSin;
+  static bool uInit = false;
+  if (!uInit) {
+    for (int k = 0; k < N; ++k) {
+      float ang = ((float)k / N) * TAU;
+      uCos[k] = std::cos(ang);
+      uSin[k] = std::sin(ang);
+    }
+    uInit = true;
+  }
   for (int i = 0; i < N; i++) {
-    float u = ((float)i / N) * TAU;
-    float su = sinf(u);
-    float px = w * lean * cosf(u);
+    float su = uSin[i];
+    float px = w * lean * uCos[i];
     float py = (su < 0 ? top : bot) * su;
     if (special > 0.001f) {
       float spx = 0, spy = 0;
@@ -102,6 +124,10 @@ static int xformPtsV(const Mat2& m, const Vec2* in, int n, Vec2* out) {
 }
 
 // ---------------------------------------------------------------- render
+#if defined(OPENLURA_NDS)
+#include <nds/ndstypes.h>
+
+#endif
 void Face::render(Scene& s) {
   const float t = time;
   const float* x = this->x;
@@ -154,7 +180,12 @@ void Face::render(Scene& s) {
   { // squash & stretch impulse (volume preserved)
     float q = clampf(squash.x, -0.6f, 0.6f);
     sy *= 1.0f + q * 0.08f;
+#if defined(OPENLURA_NDS)
+    float z = q * 0.08f;
+    sx *= 1.0f / (1.0f + 0.6f * z - 0.12f * z * z);
+#else
     sx *= 1.0f / powf(1.0f + q * 0.08f, 0.6f);
+#endif
   }
   { // finger pull
     float pl = clampf(pull.x, -0.4f, 1.2f);
@@ -175,7 +206,7 @@ void Face::render(Scene& s) {
     float pulse = 1.0f + sinf(t * TAU * 0.24f) * 0.03f;
     float opacity = clampf(x[P_AURA], 0, 1.2f) * flicker;
     static const GradStop auraStops[3] = {{0.0f, 0.55f}, {0.42f, 0.14f}, {1.0f, 0.0f}};
-#if defined(OPENLURA_WII)
+#if defined(OPENLURA_WII) || defined(OPENLURA_NDS)
     if (opacity > 0.002f && s.begin(PRIM_RADIAL_QUAD, 4)) {
       float cx = g_faceC.x, cy = g_faceC.y + 20.0f;
       float rx = 430.0f * x[P_AURASIZE] * pulse, ry = 300.0f * x[P_AURASIZE] * pulse;
@@ -215,7 +246,7 @@ void Face::render(Scene& s) {
       Vec2 c = matApply(head, {bcx, bcy});
       // approximate rotated ellipse: scale radii by uniform factor (rotation
       // of a soft gradient is visually identical)
-#if defined(OPENLURA_WII)
+#if defined(OPENLURA_WII) || defined(OPENLURA_NDS)
       if (opacity > 0.002f && s.begin(PRIM_RADIAL_QUAD, 4)) {
         float rx = (82.0f + cheek * 14.0f) * hs, ry = (30.0f + cheek * 26.0f) * hs;
         RGBA col = withAlpha(COL_BLUSH, opacity);
@@ -236,7 +267,10 @@ void Face::render(Scene& s) {
   {
     RGBA col = COL_LINE; // stroke=currentColor, alpha 1
     for (int side = 0; side < 2; side++) {
-#if defined(OPENLURA_WII)
+#if defined(OPENLURA_NDS)
+      int n = 0;
+      for (int k = 0; k < N; k += 2) { sbuf[n].x = eyes[side].pts[k][0]; sbuf[n].y = eyes[side].pts[k][1]; ++n; }
+#elif defined(OPENLURA_WII)
       int n = sampleClosedCR((const Vec2*)eyes[side].pts, N, sbuf, 2);
 #else
       int n = sampleClosedCR((const Vec2*)eyes[side].pts, N, sbuf, 4);
@@ -316,7 +350,7 @@ void Face::render(Scene& s) {
     for (int i = 0; i <= M; i++) {
       float u = (float)i / M * 2.0f - 1.0f;
       float bow = 1.0f - u * u;
-      bow = lerpf(bow, sqrtf(fmaxf(0.0f, 1.0f - u * u)), round);
+      if (round > 0.001f) bow = lerpf(bow, sqrtf(fmaxf(0.0f, 1.0f - u * u)), round);
       bow = lerpf(bow, 1.0f - fabsf(u), tri);
       float wave = x[P_MWAVE] * sinf(u * PI * x[P_MFREQ] + wobble);
       float skew = x[P_MSKEW] * u * 0.5f;
@@ -343,14 +377,36 @@ void Face::render(Scene& s) {
     // stroke: smoothOpen(top) + line to bot[M] + smoothOpen(bot reversed) + Z
     {
       Vec2 topS[4 * M + 2], botS[4 * M + 2], outline[8 * M + 8];
+#if defined(OPENLURA_NDS)
+      int nt = sampleOpenCR(topRaw, M + 1, topS, 2);
+      if (openM <= 0.02f) {
+        static Vec2 tmp[4 * M + 4];
+        xformPtsV(head, topS, nt, tmp);
+        strokePath(s, tmp, nt, false, x[P_MSW] * hs, COL_LINE);
+      } else {
+        int nb = sampleOpenCR(botRaw, M + 1, botS, 2);
+        int oi = 0;
+        for (int i = 0; i < nt; i++) outline[oi++] = topS[i];
+        for (int i = nb - 1; i >= 0; i--) outline[oi++] = botS[i];
+        static Vec2 tmp[8 * M + 8];
+        xformPtsV(head, outline, oi, tmp);
+        strokePath(s, tmp, oi, true, x[P_MSW] * hs, COL_LINE);
+      }
+      if (false) {
+        int nb = 0;
+#else
       int nt = sampleOpenCR(topRaw, M + 1, topS, 4);
       int nb = sampleOpenCR(botRaw, M + 1, botS, 4);
+#endif
       int oi = 0;
       for (int i = 0; i < nt; i++) outline[oi++] = topS[i];
       for (int i = nb - 1; i >= 0; i--) outline[oi++] = botS[i]; // bot[18] is the line-to
       static Vec2 tmp[8 * M + 8];
       xformPtsV(head, outline, oi, tmp);
       strokePath(s, tmp, oi, true, x[P_MSW] * hs, COL_LINE);
+#if defined(OPENLURA_NDS)
+      }
+#endif
     }
 
     // tongue: droplet at the lower lip; rolls smoothly around the mouth corners for EMO_YUM

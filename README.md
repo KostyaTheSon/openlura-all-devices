@@ -34,6 +34,7 @@
 * **Samsung Tizen 5.0+ TV Port (`OpenLura-Tizen5.wgt`):** Built for **Samsung Smart TVs** (tested on **UE43RU7200UXRU**, `Tizen 5.0` / Chromium M63 WebView) at native **1920×1080** using Emscripten, `wasm-opt` MVP 1.0 bytecode lowering, `esbuild` ES2017 transpilation, and a custom 2-draw-call WebGL1 batcher (`source/tizen/tizen_gl_backend.cpp`). Packaged and XML-DSig signed directly via `sign_wgt.py` with zero Tizen Studio SDK bloat.
 * **Bare-Metal UEFI Port (`BOOTX64.EFI` / `openlura-uefi.img`):** Standalone `x86_64` UEFI application that calls `ExitBootServices` to take full hardware ownership with **zero OS** and zero EDK2/GNU-EFI bloat (`source/uefi/uefi_libc.cpp`). Manually enables `CR0`/`CR4` FPU & SSE registers, paces frames via `rdtsc`, rasterizes directly into the linear GOP framebuffer (`1920×1080` with `PixelsPerScanLine` stride handling), and polls i8042 PS/2 keyboard & mouse ports (`source/uefi/ps2_input.h`).
 * **Nintendo Wii GX Port (`openlura_gx.dol`):** Native homebrew build for **Nintendo Wii** (`Broadway` PowerPC 729 MHz + `Hollywood/Flipper GX` 243 MHz) using `devkitPPC` / `libogc`. Renders 24-bit `RGB8_Z24` EFB in 16:9 widescreen (`704×480` BT.601 active window) with 32-bit Write-Gather Pipe color packing, adaptive tessellation, live uncapped `RAW FPS` telemetry, full **Wiimote IR / accelerometer / D-Pad** controls, and clean **Console + Wiimote Power button** shutdown / standby.
+* **Nintendo DSi Port (`openlura_dsi.nds`):** Dual-screen homebrew build (`devkitARM` + `libnds` + `calico`) rendering the 3D vector face in `4.12` fixed-point on the **bottom touchscreen** (`256×192`, `256×256` `GL_RGB8_A5` Bayer-dithered aura, symmetric round caps) and live telemetry/controls on the **top 2D screen**. Unlocks the **133 MHz ARM9** clock via `isDSiMode()` (**60 FPS** across all 52 emotions); boots on original **Nintendo DS (`67 MHz`)** as well, but **lags** (~35–40 FPS) due to half clock speed and software float.
 * **Native Desktop OpenGL Port (`openlura_pc_gl`):** Standalone **GLFW + OpenGL** build with `4× MSAA`, uncapped throughput (**6,400+ FPS**), human-readable `8 Hz` FPS averaging, and a dedicated desktop HUD.
 
 ---
@@ -46,6 +47,7 @@
 | **Samsung Smart TV `UE43RU7200`** (2019) | Samsung `Muse-L` (`SDP1804` `ARMv7` + `Mali-G51` @ `1920×1080`) | WebGL 1.0 + WASM MVP 1.0 (`2-call batch`) | **2** | **1** (font) | **50–60 FPS** (VSync) |
 | **Bare-Metal UEFI (`x86_64`)** | Any `x86_64` PC / VM with UEFI GOP (`1920×1080`) | Freestanding CPU Software Rasterizer (`MMIO GOP`) | **0** (Direct FB) | **0** | **60 FPS** (`rdtsc`-paced) |
 | **Nintendo Wii** (2006) | IBM `Broadway` (`729 MHz`) + ATI `Hollywood GX` (`243 MHz`) | Native `libogc` GX Fixed-Function FIFO (`24-bit RGB8 EFB`) | **1** (Immediate) | **2** (font + white) | **60 FPS** (`320–460+ RAW`) |
+| **Nintendo DSi** (2008) | `ARM946E-S` (`133 MHz`, no FPU) + DS 3D Engine (`256×192`) | Native `libnds` 3D FIFO (`v16` `4.12` + `GL_RGB8_A5`) | Immediate FIFO | **2** (aura + blush) | **60 FPS** (`70–85 RAW`, lags on 67 MHz DS) |
 | **Desktop Linux PC** | Modern x86_64 CPU + OpenGL GPU | Desktop OpenGL + `GLFW` (`4× MSAA`) | **3** | **0** | **6,400+ FPS** |
 
 ---
@@ -63,6 +65,11 @@
 | **Exit / Reset / Widget** | `Esc` / Close window | Tap widget to cycle all **52 emotions** | `Return` / `Back` button exits app | `Esc` triggers i8042 hardware reset (`0xFE`) | `+` / `HOME` -> HBC; `Power` -> shutdown / standby |
 
 ---
+
+### Nintendo DSi (`openlura_dsi.nds`)
+* **Bottom Touchscreen (Stylus):** Direct 1:1 petting, rubbing (triggers Dizzy), gaze tracking, tap poke, and double-tap `AUTO` / `MANUAL` toggle.
+* **Top Screen (`Sub 2D Engine`):** Live `FPS` / `RAW FPS`, `S/R/G` microsecond telemetry, vertex count, emotion name (`1/52`–`52/52`), and button legend.
+* **Buttons:** `D-Pad Left/Right` (emotions), `D-Pad Up/Down` (hop/yawn), `SELECT` (`AUTO`/`MANUAL`), `A` (speak), `B` (react), `L`/`R` (dizzy), `START` (exit to loader).
 
 ## Building
 
@@ -101,4 +108,12 @@ Requires `devkitPro` (`devkitPPC` and `libogc`) with `DEVKITPRO` exported:
 ```sh
 make -f Makefile.wii -j$(nproc)
 # Produces openlura_gx.dol ready for Homebrew Channel on real Wii hardware or Dolphin Emulator.
+```
+
+### 6. Nintendo DSi (`devkitARM` + `libnds`)
+Requires `devkitPro` (`nds-dev`: `devkitARM`, `libnds`, `calico`, `ndstool`) with `DEVKITPRO` exported:
+```sh
+make -f Makefile.nds -j$(nproc)
+# Produces openlura_dsi.nds for Nintendo DSi (TWiLight Menu++ / Unlaunch @ 133 MHz, 60 FPS).
+# Note: Boots on original Nintendo DS (67 MHz) as well, but lags due to half CPU clock and software float.
 ```

@@ -1,0 +1,71 @@
+#---------------------------------------------------------------------------------
+# Makefile.nds — OpenLura Nintendo DSi / DS build (devkitARM + libnds 2.0 + calico)
+#   make -f Makefile.nds  -> openlura_dsi.nds
+#---------------------------------------------------------------------------------
+ifeq ($(strip $(DEVKITPRO)),)
+$(error "Please set DEVKITPRO in your environment.")
+endif
+ifeq ($(strip $(DEVKITARM)),)
+export DEVKITARM := $(DEVKITPRO)/devkitARM
+endif
+
+include $(DEVKITARM)/ds_rules
+
+export LD := $(CXX)
+
+TARGET          := openlura_dsi
+BUILD           := build/nds
+SOURCES         := source/core source/nds
+INCLUDES        := source/core
+
+GAME_TITLE      := OpenLura DSi
+GAME_SUBTITLE1  := 52-Emotion Vector Face
+GAME_SUBTITLE2  := KostyaTheSon
+
+ARCH     := -mthumb -mthumb-interwork -march=armv5te -mtune=arm946e-s
+CFLAGS   := -O2 -ffunction-sections -fdata-sections -Wall -Wno-unused-variable \
+            -DOPENLURA_NDS -DARM9 $(ARCH) $(INCLUDE)
+CXXFLAGS := $(CFLAGS) -std=c++17 -fno-rtti -fno-exceptions
+ASFLAGS  := $(ARCH)
+LDFLAGS  := -specs=ds_arm9.specs $(ARCH) -Wl,-Map,$(notdir $@).map
+
+LIBS     := -lnds9 -lm
+
+ifneq ($(INTREE),1)
+export OUTPUT   := $(CURDIR)/$(TARGET)
+export DEPSDIR  := $(CURDIR)/$(BUILD)
+export VPATH    := $(foreach dir,$(SOURCES),$(CURDIR)/$(dir))
+
+CFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.c)))
+CPPFILES := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.cpp)))
+SFILES   := $(foreach dir,$(SOURCES),$(notdir $(wildcard $(dir)/*.S)))
+
+export OFILES   := $(CPPFILES:.cpp=.o) $(CFILES:.c=.o) $(SFILES:.S=.o)
+export INCLUDE  := $(foreach dir,$(INCLUDES),-I$(CURDIR)/$(dir)) -I$(LIBNDS)/include $(_EXTRADEFS)
+export LIBPATHS := -L$(LIBNDS)/lib
+export TOPMAKE  := $(CURDIR)/Makefile.nds
+
+.PHONY: all $(BUILD) clean
+
+all: $(TARGET).nds
+
+$(TARGET).nds: $(BUILD)
+	@ndstool -c $(TARGET).nds -9 $(TARGET).elf $(_ARM7_ELF) \
+		-b $(GAME_ICON) "$(GAME_TITLE);$(GAME_SUBTITLE1);$(GAME_SUBTITLE2)"
+
+$(BUILD):
+	@[ -d $@ ] || mkdir -p $@
+	@$(MAKE) --no-print-directory INTREE=1 -C $(BUILD) -f $(TOPMAKE) $(OUTPUT).elf
+
+clean:
+	@rm -rf $(BUILD) $(TARGET).elf $(TARGET).nds *.lst
+
+else
+DEPENDS := $(OFILES:.o=.d)
+
+all: $(OUTPUT).elf
+
+$(OUTPUT).elf: $(OFILES)
+
+-include $(DEPENDS)
+endif

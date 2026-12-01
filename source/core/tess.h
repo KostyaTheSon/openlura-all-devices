@@ -1,3 +1,5 @@
+#include <array>
+#include <cstring>
 /* tess.h — geometry toolkit: the replacement for the SVG rasterizer.
  *
  * SVG feature            -> GX technique
@@ -13,6 +15,51 @@
 #pragma once
 #include <cmath>
 #include "scene.h"
+
+#if defined(OPENLURA_NDS)
+inline float ndsFastInvSqrt(float x) {
+  if (x <= 1e-12f) return 0.0f;
+  float xhalf = 0.5f * x;
+  int i;
+  std::memcpy(&i, &x, sizeof(i));
+  i = 0x5f3759df - (i >> 1);
+  float y;
+  std::memcpy(&y, &i, sizeof(y));
+  return y * (1.5f - xhalf * y * y);
+}
+inline float ndsFastSin(float rad) {
+  static std::array<float, 256> lut;
+  static bool init = false;
+  if (!init) {
+    for (int k = 0; k < 256; ++k) lut.at(k) = sinf((float)k * (6.283185307f / 256.0f));
+    init = true;
+  }
+  int idx = (int)(rad * (256.0f / 6.283185307f)) & 255;
+  return lut.at(idx);
+}
+inline float ndsFastCos(float rad) { return ndsFastSin(rad + 1.570796327f); }
+inline float ndsFastSqrt(float x) { return (x > 1e-12f) ? (x * ndsFastInvSqrt(x)) : 0.0f; }
+inline float ndsFastExp(float x) {
+  // Fast Pade approximation for exp(x), especially accurate for spring damping x <= 0
+  if (x < -10.0f) return 0.0f;
+  if (x > 10.0f) return 22026.0f;
+  float ax = (x < 0.0f) ? -x : x;
+  float d = 1.0f + ax * (1.0f + ax * (0.48f + 0.16f * ax));
+  return (x < 0.0f) ? (1.0f / d) : d;
+}
+inline float ndsFastAtan2(float y, float x) {
+  float ay = fabsf(y) + 1e-10f;
+  float r, angle;
+  if (x >= 0.0f) {
+    r = (x - ay) / (x + ay);
+    angle = 0.78539816f - 0.78539816f * r;
+  } else {
+    r = (x + ay) / (ay - x);
+    angle = 2.35619449f - 0.78539816f * r;
+  }
+  return (y < 0.0f) ? -angle : angle;
+}
+#endif
 
 namespace lura {
 

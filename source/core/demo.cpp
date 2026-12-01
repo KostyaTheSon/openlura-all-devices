@@ -321,6 +321,11 @@ void Demo::render(Scene& s) {
 #endif
   }
 
+#if defined(OPENLURA_NDS)
+  s_lastVerts = s.nVerts;
+  return;
+#endif
+
   const Font& big = demoFontBig();
   const Font& small = demoFontSmall();
   float cx = (float)screenW * 0.5f;

@@ -11,6 +11,15 @@
 #include <cstring>
 #include <cstdio>
 
+#include "tess.h"
+#if defined(OPENLURA_NDS)
+#define sinf ndsFastSin
+#define cosf ndsFastCos
+#define sqrtf ndsFastSqrt
+#define atan2f ndsFastAtan2
+#define expf ndsFastExp
+#endif
+
 namespace lura {
 
 // ---------------------------------------------------------------- utilities
@@ -796,6 +805,10 @@ float luraParticleScale(const Particle& p) {
 }
 
 // ---------------------------------------------------------------- step
+#if defined(OPENLURA_NDS)
+#include <nds/ndstypes.h>
+
+#endif
 void Face::step(float dt) {
   time += dt;
   float t = time;
