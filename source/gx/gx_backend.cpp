@@ -126,6 +126,8 @@ static void setupRenderState() {
   GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_TEXMTX0);
   GX_SetNumTevStages(1);
   GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+  GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_1);
+  GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
   GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);   // rgb=vtx*I, a=vtxA*coverage
   GX_LoadTexObj(&s_fontObj, GX_TEXMAP0);
   Mtx id34; guMtxIdentity(id34);           // explicit identity texmtx (proven
@@ -219,7 +221,7 @@ GxVideo gxInit() {
   // expect a full 720x480 raster show that blanking as pillarboxes, no
   // matter what the TV's aspect setting says. Fix: stride and window 720.
   // The EFB itself is 640 px wide (Flipper hardware cap), so gxEndFrame()
-  // replicates 640 -> 720 (exact 9:8) on the CPU before presenting.
+  // VI hardware horizontal scaler stretches the 640-px XFB across 704 active samples.
   s_rmode->fbWidth = 640;
   s_rmode->viWidth = 704;
   s_rmode->viXOrigin = (720 - 704) / 2;

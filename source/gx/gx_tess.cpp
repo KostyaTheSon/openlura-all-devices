@@ -87,6 +87,7 @@ void gxTessInit() {
 
 void gxTessDrawRadialBatch(const SceneVertex* verts, u32 count) {
     if (count < 4) return;
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
 
     int curSlot = -1;
     for (u32 i = 0; i + 3 < count; i += 4) {
