@@ -19,6 +19,9 @@ SOURCES         := source/core source/nds
 INCLUDES        := source/core
 
 GAME_TITLE      := OpenLura DSi
+GAME_CODE       := LURA
+GAME_MAKER      := KS
+GAME_ICON       := source/nds/icon.bmp
 GAME_SUBTITLE1  := 52-Emotion Vector Face
 GAME_SUBTITLE2  := KostyaTheSon
 
@@ -50,7 +53,7 @@ export TOPMAKE  := $(CURDIR)/Makefile.nds
 all: $(TARGET).nds
 
 $(TARGET).nds: $(BUILD)
-	@ndstool -c $(TARGET).nds -9 $(TARGET).elf $(_ARM7_ELF) \
+	@ndstool -c $(TARGET).nds -9 $(TARGET).elf $(_ARM7_ELF) -g $(GAME_CODE) -m $(GAME_MAKER) \
 		-b $(GAME_ICON) "$(GAME_TITLE);$(GAME_SUBTITLE1);$(GAME_SUBTITLE2)"
 
 $(BUILD):
