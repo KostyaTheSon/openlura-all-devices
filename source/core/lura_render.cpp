@@ -175,12 +175,25 @@ void Face::render(Scene& s) {
     float pulse = 1.0f + sinf(t * TAU * 0.24f) * 0.03f;
     float opacity = clampf(x[P_AURA], 0, 1.2f) * flicker;
     static const GradStop auraStops[3] = {{0.0f, 0.55f}, {0.42f, 0.14f}, {1.0f, 0.0f}};
+#if defined(OPENLURA_WII)
+    if (opacity > 0.002f && s.begin(PRIM_RADIAL_QUAD, 4)) {
+      float cx = g_faceC.x, cy = g_faceC.y + 20.0f;
+      float rx = 430.0f * x[P_AURASIZE] * pulse, ry = 300.0f * x[P_AURASIZE] * pulse;
+      RGBA c = withAlpha(COL_GLOW, opacity);
+      s.vertUV(cx - rx, cy - ry, 0.0f, 0.0f, c.r, c.g, c.b, c.a);
+      s.vertUV(cx + rx, cy - ry, 1.0f, 0.0f, c.r, c.g, c.b, c.a);
+      s.vertUV(cx + rx, cy + ry, 1.0f, 0.0f, c.r, c.g, c.b, c.a);
+      s.vertUV(cx - rx, cy + ry, 0.0f, 0.0f, c.r, c.g, c.b, c.a);
+      s.end();
+    }
+#else
     radialGradient(s, g_faceC.x, g_faceC.y + 20.0f,
                    430.0f * x[P_AURASIZE] * pulse, 300.0f * x[P_AURASIZE] * pulse,
 #if defined(OPENLURA_TIZEN) || defined(OPENLURA_VC4) || defined(OPENLURA_UEFI)
                    COL_GLOW, auraStops, 3, opacity, 4, 24);
 #else
                    COL_GLOW, auraStops, 3, opacity, 14, 44);
+#endif
 #endif
   }
 
@@ -202,8 +215,20 @@ void Face::render(Scene& s) {
       Vec2 c = matApply(head, {bcx, bcy});
       // approximate rotated ellipse: scale radii by uniform factor (rotation
       // of a soft gradient is visually identical)
+#if defined(OPENLURA_WII)
+      if (opacity > 0.002f && s.begin(PRIM_RADIAL_QUAD, 4)) {
+        float rx = (82.0f + cheek * 14.0f) * hs, ry = (30.0f + cheek * 26.0f) * hs;
+        RGBA col = withAlpha(COL_BLUSH, opacity);
+        s.vertUV(c.x - rx, c.y - ry, 0.0f, 1.0f, col.r, col.g, col.b, col.a);
+        s.vertUV(c.x + rx, c.y - ry, 1.0f, 1.0f, col.r, col.g, col.b, col.a);
+        s.vertUV(c.x + rx, c.y + ry, 1.0f, 1.0f, col.r, col.g, col.b, col.a);
+        s.vertUV(c.x - rx, c.y + ry, 0.0f, 1.0f, col.r, col.g, col.b, col.a);
+        s.end();
+      }
+#else
       radialGradient(s, c.x, c.y, (82.0f + cheek * 14.0f) * hs, (30.0f + cheek * 26.0f) * hs,
                      COL_BLUSH, blushStops, 2, opacity, 8, 28);
+#endif
     }
   }
 
@@ -211,7 +236,11 @@ void Face::render(Scene& s) {
   {
     RGBA col = COL_LINE; // stroke=currentColor, alpha 1
     for (int side = 0; side < 2; side++) {
+#if defined(OPENLURA_WII)
+      int n = sampleClosedCR((const Vec2*)eyes[side].pts, N, sbuf, 2);
+#else
       int n = sampleClosedCR((const Vec2*)eyes[side].pts, N, sbuf, 4);
+#endif
       static Vec2 tmp[2400];
       xformPtsV(head, sbuf, n, tmp);
       strokePath(s, tmp, n, true, x[P_SW] * hs, col);
@@ -249,7 +278,14 @@ void Face::render(Scene& s) {
         Vec2 tip = matApply(head, {tipX, tipY});
         Vec2 ctrl = matApply(head, {(rootX + tipX) / 2.0f + sinf(dir) * curl * mirror,
                                     (rootY + tipY) / 2.0f - fabsf(cosf(dir)) * curl});
-#ifdef OPENLURA_VC4
+#if defined(OPENLURA_WII)
+        if (s.begin(PRIM_BEZIER_QUAD, 3)) {
+          s.vertUV(root.x, root.y, lw,   0.0f, col.r, col.g, col.b, col.a);
+          s.vertUV(ctrl.x, ctrl.y, 0.0f, 0.0f, col.r, col.g, col.b, col.a);
+          s.vertUV(tip.x,  tip.y,  0.0f, 0.0f, col.r, col.g, col.b, col.a);
+          s.end();
+        } else
+#elif defined(OPENLURA_VC4)
         if (g_vc4UseGpuQuad) {
           vc4TessPushQuad(root.x, root.y, ctrl.x, ctrl.y, tip.x, tip.y, lw, col);
         } else

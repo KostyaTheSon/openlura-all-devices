@@ -22,7 +22,18 @@ inline Vec2 vadd(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
 inline Vec2 vsub(Vec2 a, Vec2 b) { return {a.x - b.x, a.y - b.y}; }
 inline Vec2 vmul(Vec2 a, float k) { return {a.x * k, a.y * k}; }
 inline float vlen(Vec2 a) { return sqrtf(a.x * a.x + a.y * a.y); }
-inline Vec2 vnorm(Vec2 a) { float l = vlen(a); return l > 1e-9f ? vmul(a, 1 / l) : v2(0, 0); }
+inline Vec2 vnorm(Vec2 a) {
+#if defined(OPENLURA_WII)
+  float l2 = a.x * a.x + a.y * a.y;
+  if (l2 <= 1e-18f) return v2(0, 0);
+  float est;
+  asm volatile ("frsqrte %0, %1" : "=f"(est) : "f"(l2));
+  float inv = est * (1.5f - 0.5f * l2 * est * est);
+  return {a.x * inv, a.y * inv};
+#else
+  float l = vlen(a); return l > 1e-9f ? vmul(a, 1 / l) : v2(0, 0);
+#endif
+}
 
 // 2D affine transform (SVG translate/rotate/scale semantics, degrees, y-down)
 struct Mat2 { float a, b, c, d, tx, ty; };  // [a c tx; b d ty]

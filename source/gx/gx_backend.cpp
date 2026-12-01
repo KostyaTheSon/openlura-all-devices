@@ -1,3 +1,4 @@
+#include "gx_tess.h"
 /* gx_backend.cpp — Wii/Flipper GX presentation layer.
  *
  * Everything the engine draws is a flat-colored triangle/quad run with
@@ -106,6 +107,8 @@ static void setupRenderState() {
   buildFontTexture();
 
   // single unified fmt1: pos2f + st2f + rgba8 (zero mid-frame pipeline changes)
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
   GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XY, GX_F32, 0);
   GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
   GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
@@ -135,8 +138,20 @@ static void setupRenderState() {
   GX_SetColorUpdate(GX_TRUE);
   GX_SetAlphaUpdate(GX_TRUE);
   GX_SetCullMode(GX_CULL_NONE);
+  gxTessInit();
   s_stateInit = true;
 }
+extern "C" void gxRestoreState() {
+  GX_SetNumIndStages(0);
+  GX_SetNumTevStages(1);
+  GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+  GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+  GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+  GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_TEXMTX0);
+  GX_LoadTexObj(&s_fontObj, GX_TEXMAP0);
+}
+
+
 
 // ---- IR cursor ---------------------------------------------------------------
 // Classic pointer arrow: two triangles (spike + tail) in framebuffer-pixel
@@ -241,7 +256,6 @@ GxVideo gxInit() {
   // out in square-pixel-equivalent space (Weff = fbH * aspect) and compress
   // horizontally when mapping view units -> EFB px. 4:3 reduces to the old
   // square-pixel math exactly. Displays that demand a full 720-sample BT.601
-  // line are served at the XFB level instead (see hscale640to720 / LINE720).
   // (CONF_Init moved to top of gxInit)
   s_wide = (CONF_GetAspectRatio() == CONF_ASPECT_16_9);
   const float aspect = s_wide ? 16.0f / 9.0f : 4.0f / 3.0f;
@@ -266,7 +280,8 @@ GxVideo gxInit() {
   // register a stride wider than the copy width made Dolphin's strided
   // readback conversion emit 16-px-period hue garbage (real VI needs the
   // register to match the destination buffer either way).
-  GX_SetCopyFilter(s_rmode->aa, s_rmode->sample_pattern, GX_FALSE, s_rmode->vfilter);
+  static u8 s_flatVFilter[7] = {0, 0, 21, 22, 21, 0, 0};
+  GX_SetCopyFilter(GX_FALSE, s_rmode->sample_pattern, GX_FALSE, s_flatVFilter);
   GX_SetFieldMode(s_rmode->field_rendering,
                   ((s_rmode->viHeight == 2 * s_rmode->xfbHeight) ? GX_ENABLE : GX_DISABLE));
   GX_SetDispCopyGamma(GX_GM_1_0);
@@ -306,31 +321,54 @@ void gxSubmitScene(const Scene& sc) {
       case PRIM_TRI_STRIP:   prim = GX_TRIANGLESTRIP; break;
       case PRIM_TRI_FAN:     prim = GX_TRIANGLEFAN;   break;
       case PRIM_TEXT_QUADS:  prim = GX_QUADS;         break;
+      case PRIM_RADIAL_QUAD:
+        gxTessDrawRadialBatch(sc.verts + p.start, p.count);
+        curTex = -1;
+        continue;
+      case PRIM_BEZIER_QUAD:
+        gxTessDrawBezierBatch(sc.verts + p.start, p.count);
+        curTex = -1;
+        continue;
       default: continue;
     }
     const int wantText = (p.kind == PRIM_TEXT_QUADS) ? 1 : 0;
     if (wantText != curTex) {
-      GX_LoadTexObj(wantText ? &s_fontObj : &s_whiteObj, GX_TEXMAP0);
+      if (wantText) {
+        GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+        GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+        GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+        GX_LoadTexObj(&s_fontObj, GX_TEXMAP0);
+      } else {
+        GX_SetVtxDesc(GX_VA_TEX0, GX_NONE);
+        GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+        GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+      }
       curTex = wantText;
     }
     const SceneVertex* v = sc.verts + p.start;
-    GX_Begin(prim, GX_VTXFMT1, p.count);
     if (wantText) {
+      GX_Begin(prim, GX_VTXFMT1, p.count);
       for (u32 k = 0; k < p.count; ++k, ++v) {
         GX_Position2f32(v->x, v->y);
-        GX_Color1u32(((u32)v->r << 24) | ((u32)v->g << 16) | ((u32)v->b << 8) | (u32)v->a);
+        GX_Color1u32(*reinterpret_cast<const u32*>(&v->r));
         GX_TexCoord2f32(v->u, v->v);
       }
     } else {
+      GX_Begin(prim, GX_VTXFMT0, p.count);
       for (u32 k = 0; k < p.count; ++k, ++v) {
         GX_Position2f32(v->x, v->y);
-        GX_Color1u32(((u32)v->r << 24) | ((u32)v->g << 16) | ((u32)v->b << 8) | (u32)v->a);
-        GX_TexCoord2f32(0.5f, 0.5f);
+        GX_Color1u32(*reinterpret_cast<const u32*>(&v->r));
       }
     }
     GX_End();
   }
 
+  if (curTex != 1) {
+    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+    GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
+    GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+  }
+  GX_LoadTexObj(&s_whiteObj, GX_TEXMAP0);
   drawCursor();   // IR pointer overlay, always on top of the scene
 }
 
@@ -344,7 +382,6 @@ void gxBeginWorkTimer() {
 
 void gxEndFrame() {
   GX_CopyDisp(MEM_K0_TO_K1(s_xfb[s_fb]), GX_TRUE);
-  GX_DrawDone();
   VIDEO_SetNextFramebuffer(MEM_K0_TO_K1(s_xfb[s_fb]));
   VIDEO_Flush();
   if (s_workStart != 0) {

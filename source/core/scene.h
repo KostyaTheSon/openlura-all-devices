@@ -23,6 +23,8 @@ enum PrimKind : uint8_t {
   PRIM_TRI_STRIP,         // -> GX_TRIANGLESTRIP
   PRIM_TRI_FAN,           // -> GX_TRIANGLEFAN
   PRIM_TEXT_QUADS,        // -> GX_QUADS, A8 texture, per-glyph quads
+  PRIM_RADIAL_QUAD,       // -> GX_QUADS, TEV Indirect r^2 + 1D LUT
+  PRIM_BEZIER_QUAD,       // -> GX T&L PNMTX1..9 matrix-palette Bezier stroke
 };
 
 struct ScenePrim {

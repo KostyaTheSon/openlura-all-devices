@@ -22,7 +22,7 @@ BUILD    := build/wii
 SOURCES  := source/core source/gx
 INCLUDES := source/core
 
-CFLAGS   = -g -O2 -Wall -Wno-unused-variable -DOPENLURA_WII $(MACHDEP) $(INCLUDE)
+CFLAGS   = -O3 -ffast-math -fno-math-errno -Wall -Wno-unused-variable -DOPENLURA_WII $(MACHDEP) $(INCLUDE)
 CXXFLAGS = $(CFLAGS) -std=c++17 -fno-rtti -fno-exceptions
 ASFLAGS  = -g $(MACHDEP)
 LDFLAGS  = -g $(MACHDEP) -Wl,-Map,$(notdir $@).map
