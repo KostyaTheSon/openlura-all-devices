@@ -34,7 +34,7 @@
 * **Порт для телевизоров Samsung Tizen 5.0+ (`OpenLura-Tizen5.wgt`):** Сборка под **Samsung Smart TV** (протестировано на **UE43RU7200UXRU**, `Tizen 5.0` / Chromium M63 WebView) в нативном **1920×1080** на базе Emscripten, понижения байткода `wasm-opt` до MVP 1.0, транспиляции `esbuild` под ES2017 и собственного батчера WebGL1 на **2 draw call'а** (`source/tizen/tizen_gl_backend.cpp`). Упаковывается и подписывается XML-DSig через `sign_wgt.py` без установки многогигабайтного Tizen Studio.
 * **Bare-Metal UEFI порт (`BOOTX64.EFI` / `openlura-uefi.img`):** Автономное `x86_64` UEFI-приложение, вызывающее `ExitBootServices` для полного захвата железа **без ОС** и без зависимости от EDK2/GNU-EFI (`source/uefi/uefi_libc.cpp`). Вручную включает FPU и SSE через регистры `CR0`/`CR4`, калибрует тайминг кадров через `rdtsc`, растеризует напрямую в линейный GOP-фреймбуфер (`1920×1080` с учётом `PixelsPerScanLine`) и опрашивает порты контроллера i8042 для PS/2 клавиатуры и мыши (`source/uefi/ps2_input.h`).
 * **Порт для Nintendo Wii GX (`openlura_gx.dol`):** Нативная homebrew-сборка для **Nintendo Wii** (`Broadway` PowerPC 729 МГц + `Hollywood/Flipper GX` 243 МГц) на базе `devkitPPC` / `libogc`. Рендерит 24-битный `RGB8_Z24` EFB в 16:9 (`704×480` BT.601) с 32-битной упаковкой цветов в Write-Gather Pipe, адаптивной тесселяцией, счётчиком безлимитного `RAW FPS`, полным управлением **Wiimote IR / акселерометром / крестовиной** и корректным выключением по **кнопке Power на консоли и Wiimote** (выключение или режим ожидания WiiConnect24).
-* **Порт для Nintendo DSi (`openlura_dsi.nds`):** Двухэкранная homebrew-сборка (`devkitARM` + `libnds` + `calico`), выводящая 3D-векторное лицо в фиксированной точке `4.12` на **нижний тачскрин** (`256×192`, `256×256` `GL_RGB8_A5` аура с дизерингом Байера, симметричные скругления концов линий) и живую телеметрию/управление на **верхний 2D-экран**. Разблокирует частоту **133 МГц ARM9** через `isDSiMode()` (**60 FPS** во всех 52 эмоциях); запускается и на обычной **Nintendo DS (`67 МГц`)**, но **тормозит** (~35–40 FPS) из-за вдвое меньшей частоты и отсутствия FPU.
+* **Порт для Nintendo DSi (`openlura_dsi.nds`) `[ЗАБРОШЕН / ABANDONED]`:** Двухэкранная homebrew-сборка (`devkitARM` + `libnds` + `calico`), выводящая 3D-векторное лицо в фиксированной точке `4.12` на **нижний тачскрин** (`256×192`, `256×256` `GL_RGB8_A5` аура с дизерингом Байера, симметричные скругления концов линий) и живую телеметрию/управление на **верхний 2D-экран**. Разблокирует частоту **133 МГц ARM9** через `isDSiMode()` (**60 FPS** во всех 52 эмоциях); запускается и на обычной **Nintendo DS (`67 МГц`)**, но **тормозит** (~35–40 FPS) из-за вдвое меньшей частоты и отсутствия FPU.
 * **Нативный десктопный OpenGL-порт (`openlura_pc_gl`):** Самостоятельная сборка на **GLFW + OpenGL** с `4× MSAA`, безлимитным рендером (**6 400+ FPS**), читаемым счётчиком кадров (`8 Гц`) и собственным десктопным HUD.
 
 ---
@@ -46,8 +46,8 @@
 | **Samsung Galaxy Ace `GT-S5830i`** (2011) | Broadcom `BCM21553` (`ARM11` 832 МГц + `VideoCore IV` 2-QPU @ 120 МГц, `1.92 GFLOPS`) | OpenGL ES 2.0 (`TBDR` + `FP32` QPU) | **3** | **0** | **1,000+ RAW FPS** |
 | **Телевизор Samsung `UE43RU7200`** (2019) | Samsung `Muse-L` (`SDP1804` `ARMv7` + `Mali-G51` @ `1920×1080`) | WebGL 1.0 + WASM MVP 1.0 (`2-call batch`) | **2** | **1** (шрифт) | **50–60 FPS** (VSync) |
 | **Bare-Metal UEFI (`x86_64`)** | Любой `x86_64` ПК / VM с UEFI GOP (`1920×1080`) | Автономный CPU софт-растеризатор (`MMIO GOP`) | **0** (прямой FB) | **0** | **60 FPS** (по `rdtsc`) |
-| **Nintendo Wii** (2006) | IBM `Broadway` (`729 МГц`) + ATI `Hollywood GX` (`243 МГц`) | Нативный `libogc` GX Fixed-Function FIFO (`24-bit RGB8 EFB`) | **1** (Immediate) | **2** (шрифт + белый) | **60 FPS** (`320–460+ RAW`) |
-| **Nintendo DSi** (2008) | `ARM946E-S` (`133 МГц`, без FPU) + DS 3D Engine (`256×192`) | Нативный `libnds` 3D FIFO (`v16` `4.12` + `GL_RGB8_A5`) | Immediate FIFO | **2** (аура + румянец) | **60 FPS** (`70–85 RAW`, на 67 МГц DS тормозит) |
+| **Nintendo Wii** (2006) | IBM `Broadway` (`729 МГц`) + ATI `Hollywood GX` (`243 МГц`) | Нативный `libogc` GX Fixed-Function FIFO (`24-bit RGB8 EFB`) | **1** (Immediate) | **2** (шрифт + белый) | **60 FPS** (`1 500–2 200+ RAW`) |
+| **Nintendo DSi** (2008) *(заброшен)* | `ARM946E-S` (`133 МГц`, без FPU) + DS 3D Engine (`256×192`) | Нативный `libnds` 3D FIFO (`v16` `4.12` + `GL_RGB8_A5`) | Immediate FIFO | **2** (аура + румянец) | **60 FPS** (`70–85 RAW`, на 67 МГц DS тормозит) |
 | **Десктопный ПК (Linux)** | Современный x86_64 CPU + OpenGL GPU | Desktop OpenGL + `GLFW` (`4× MSAA`) | **3** | **0** | **6 400+ FPS** |
 
 ---
@@ -66,7 +66,9 @@
 
 ---
 
-### Nintendo DSi (`openlura_dsi.nds`)
+### Nintendo DSi (`openlura_dsi.nds`) — Заброшен (Abandoned)
+> **Статус:** Порт под Nintendo DSi заброшен и больше не поддерживается (работает только в эмуляторе melonDS; на реальном железе DSi под Unlaunch падает из-за особенностей загрузчика и `libnds 2.0` / `calico`).
+
 * **Нижний тачскрин (стилус):** Прямое поглаживание 1:1, потирание (вызывает головокружение), слежение взглядом, тычок и двойной тап (`AUTO` / `MANUAL`).
 * **Верхний экран (`Sub 2D Engine`):** Живые счётчики `FPS` / `RAW FPS`, тайминги `S/R/G` в микросекундах, число вершин, название эмоции (`1/52`–`52/52`) и подсказки кнопок.
 * **Кнопки:** `D-Pad Влево/Вправо` (эмоции), `D-Pad Вверх/Вниз` (прыжок/зевок), `SELECT` (`AUTO`/`MANUAL`), `A` (речь), `B` (реакция), `L`/`R` (головокружение), `START` (выход в загрузчик).
@@ -110,7 +112,7 @@ make -f Makefile.wii -j$(nproc)
 # Собирает openlura_gx.dol для запуска через Homebrew Channel на реальной Wii или в эмуляторе Dolphin.
 ```
 
-### 6. Nintendo DSi (`devkitARM` + `libnds`)
+### 6. Nintendo DSi (`devkitARM` + `libnds`) `[ЗАБРОШЕН]`
 Требуется установленный `devkitPro` (`nds-dev`: `devkitARM`, `libnds`, `calico`, `ndstool`) с переменной окружения `DEVKITPRO`:
 ```sh
 make -f Makefile.nds -j$(nproc)
