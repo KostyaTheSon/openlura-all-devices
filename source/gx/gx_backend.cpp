@@ -121,7 +121,11 @@ extern "C" void gxRestoreState() {
   GX_SetNumTevStages(1);
   GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
   GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
-  GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
+  GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_RASC, GX_CC_TEXC, GX_CC_ZERO);
+  GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+  GX_SetTevAlphaIn(GX_TEVSTAGE0, GX_CA_ZERO, GX_CA_RASA, GX_CA_TEXA, GX_CA_ZERO);
+  GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+  GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
   GX_SetTevKColorSel(GX_TEVSTAGE0, GX_TEV_KCSEL_1);
   GX_SetTevKAlphaSel(GX_TEVSTAGE0, GX_TEV_KASEL_1);
   GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_TEXMTX0);
@@ -371,31 +375,191 @@ void gxEndFrame() {
   s_fb ^= 1;
 }
 
+namespace {
+alignas(32) static std::array<u8, 64 * 4 * 4> s_tevPartInA;
+alignas(32) static std::array<u8, 64 * 4 * 4> s_tevPartInB;
+static GXTexObj s_tevPartTexA, s_tevPartTexB;
+static bool s_tevPartReady = false;
+
+static inline void packPartTile(u8* dst, int col, u8 r, u8 g, u8 b, u8 a) {
+  const int blk = (col >> 2) * 64 + (col & 3) * 2;
+  for (int ly = 0; ly != 4; ++ly) {
+    *(dst + blk + ly * 8 + 0) = a;
+    *(dst + blk + ly * 8 + 1) = r;
+    *(dst + blk + ly * 8 + 32) = g;
+    *(dst + blk + ly * 8 + 33) = b;
+  }
+}
+} // namespace
+
 extern "C" void gxStepParticles(void* particlesPtr, int count, float dt) {
   if (!particlesPtr || count <= 0) return;
+  if (count > 32) count = 32;
   Particle* pts = static_cast<Particle*>(particlesPtr);
 
-  for (int i = 0; i < count; ++i) {
+  if (!s_tevPartReady) {
+    memset(s_tevPartInA.data(), 0, s_tevPartInA.size());
+    memset(s_tevPartInB.data(), 0, s_tevPartInB.size());
+    GX_InitTexObj(&s_tevPartTexA, s_tevPartInA.data(), 64, 4, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObjLOD(&s_tevPartTexA, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    GX_InitTexObj(&s_tevPartTexB, s_tevPartInB.data(), 64, 4, GX_TF_RGBA8, GX_CLAMP, GX_CLAMP, GX_FALSE);
+    GX_InitTexObjLOD(&s_tevPartTexB, GX_NEAR, GX_NEAR, 0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
+    s_tevPartReady = true;
+  }
+
+  constexpr float kScale = 16.0f;
+  const float invDt = (dt > 1e-5f) ? (1.0f / dt) : 60.0f;
+  for (int i = 0; i != count; ++i) {
+    Particle& p = *(pts + i);
+    int x16 = (int)lrintf(p.x * kScale) + 32768;
+    int y16 = (int)lrintf(p.y * kScale) + 32768;
+    if (x16 < 1) x16 = 1;
+    if (x16 > 65534) x16 = 65534;
+    if (y16 < 1) y16 = 1;
+    if (y16 > 65534) y16 = 65534;
+
+    int vxB = (int)lrintf(p.vx * dt * kScale) + 64;
+    int vyB = (int)lrintf(p.vy * dt * kScale) + 64;
+    int gyB = (!p.orbit) ? ((int)lrintf(p.g * dt * dt * kScale) + 128) : 128;
+    if (vxB < 0) vxB = 0;
+    if (vxB > 255) vxB = 255;
+    if (vyB < 0) vyB = 0;
+    if (vyB > 255) vyB = 255;
+    if (gyB < 0) gyB = 0;
+    if (gyB > 255) gyB = 255;
+
+    packPartTile(s_tevPartInA.data(), i * 2 + 0, (u8)(x16 & 0xFF), (u8)(x16 >> 8), (u8)vxB, 255);
+    packPartTile(s_tevPartInA.data(), i * 2 + 1, (u8)(y16 & 0xFF), (u8)(y16 >> 8), (u8)vyB, 255);
+
+    packPartTile(s_tevPartInB.data(), i * 2 + 0, 0, 15, 128, 0);
+    packPartTile(s_tevPartInB.data(), i * 2 + 1, 0, 15, (u8)gyB, 0);
+  }
+
+  DCFlushRange(s_tevPartInA.data(), s_tevPartInA.size());
+  DCFlushRange(s_tevPartInB.data(), s_tevPartInB.size());
+  GX_InvalidateTexAll();
+
+  GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_COPY);
+  GX_SetNumIndStages(0);
+  GX_SetNumChans(1);
+  GX_SetChanCtrl(GX_COLOR0A0, GX_FALSE, GX_SRC_VTX, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+  GX_SetNumTexGens(1);
+  GX_SetTexCoordGen(GX_TEXCOORD0, GX_TG_MTX3x4, GX_TG_TEX0, GX_TEXMTX0);
+  GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+  GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
+
+  Mtx44 pixProj;
+  guOrtho(pixProj, 0.0f, (float)s_fbH, 0.0f, (float)s_efbW, -1.0f, 1.0f);
+  GX_LoadProjectionMtx(pixProj, GX_ORTHOGRAPHIC);
+
+  GX_LoadTexObj(&s_tevPartTexA, GX_TEXMAP0);
+  GX_LoadTexObj(&s_tevPartTexB, GX_TEXMAP1);
+
+  GX_SetTevSwapModeTable(GX_TEV_SWAP1, GX_CH_BLUE, GX_CH_BLUE, GX_CH_BLUE, GX_CH_ALPHA);
+
+  GXColor kCarrySub = {255, 1, 0, 255};
+  GXColor kMaskR    = {255, 0, 0, 255};
+  GXColor kCarryAdd = {0, 2, 0, 255};
+  GX_SetTevKColor(GX_KCOLOR0, kCarrySub);
+  GX_SetTevKColor(GX_KCOLOR1, kMaskR);
+  GX_SetTevKColor(GX_KCOLOR2, kCarryAdd);
+
+  GX_SetNumTevStages(8);
+
+  // Stage 0: REG0 = TEX0 (R=posLo, G=posHi, B=vel)
+  GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
+  GX_SetTevSwapMode(GX_TEVSTAGE0, GX_TEV_SWAP0, GX_TEV_SWAP0);
+  GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+  GX_SetTevColorOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG0);
+
+  // Stage 1: REG1 = TEX0(BBBB) -> broadcasts vel into R, G, B
+  GX_SetTevOrder(GX_TEVSTAGE1, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
+  GX_SetTevSwapMode(GX_TEVSTAGE1, GX_TEV_SWAP0, GX_TEV_SWAP1);
+  GX_SetTevColorIn(GX_TEVSTAGE1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_TEXC);
+  GX_SetTevColorOp(GX_TEVSTAGE1, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+
+  // Stage 2: REG1 = REG1 + TEX1(BBBB) - 128 -> vel_new = vel + g * dt^2 in R, G, B
+  GX_SetTevOrder(GX_TEVSTAGE2, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
+  GX_SetTevSwapMode(GX_TEVSTAGE2, GX_TEV_SWAP0, GX_TEV_SWAP1);
+  GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_ZERO, GX_CC_TEXC, GX_CC_ONE, GX_CC_C1);
+  GX_SetTevColorOp(GX_TEVSTAGE2, GX_TEV_ADD, GX_TB_SUBHALF, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+
+  // Stage 3: REG0 = REG0 + TEX1 - 128 (TB_SUBHALF) -> REG0.b = vel_new, R/G shifted by -128 in s11
+  GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
+  GX_SetTevSwapMode(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_TEV_SWAP0);
+  GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_ONE, GX_CC_C0);
+  GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_SUBHALF, GX_CS_SCALE_1, GX_FALSE, GX_TEVREG0);
+
+  // Stage 4: REG2.r = 255 - vel_new (carry threshold)
+  GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+  GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_C1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ONE);
+  GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG2);
+
+  // Stage 5: carry mask
+  GX_SetTevOrder(GX_TEVSTAGE5, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
+  GX_SetTevKColorSel(GX_TEVSTAGE5, GX_TEV_KCSEL_K0);
+  GX_SetTevColorIn(GX_TEVSTAGE5, GX_CC_TEXC, GX_CC_C2, GX_CC_KONST, GX_CC_ZERO);
+  GX_SetTevColorOp(GX_TEVSTAGE5, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG2);
+
+  // Stage 6: add vel_new to R
+  GX_SetTevOrder(GX_TEVSTAGE6, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+  GX_SetTevKColorSel(GX_TEVSTAGE6, GX_TEV_KCSEL_K1);
+  GX_SetTevColorIn(GX_TEVSTAGE6, GX_CC_ZERO, GX_CC_C1, GX_CC_KONST, GX_CC_C0);
+  GX_SetTevColorOp(GX_TEVSTAGE6, GX_TEV_ADD, GX_TB_ADDHALF, GX_CS_SCALE_1, GX_FALSE, GX_TEVREG0);
+
+  // Stage 7: subtract 255 from R and 1 from G on carry
+  GX_SetTevOrder(GX_TEVSTAGE7, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+  GX_SetTevColorIn(GX_TEVSTAGE7, GX_CC_C2, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
+  GX_SetTevColorOp(GX_TEVSTAGE7, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVREG0);
+
+  // Stage 8: add +2 to G on carry and restore +128 via TB_ADDHALF
+  GX_SetNumTevStages(9);
+  GX_SetTevOrder(GX_TEVSTAGE8, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+  GX_SetTevKColorSel(GX_TEVSTAGE8, GX_TEV_KCSEL_K2);
+  GX_SetTevKAlphaSel(GX_TEVSTAGE8, GX_TEV_KASEL_K0_A);
+  GX_SetTevColorIn(GX_TEVSTAGE8, GX_CC_C2, GX_CC_ZERO, GX_CC_KONST, GX_CC_C0);
+  GX_SetTevColorOp(GX_TEVSTAGE8, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+  GX_SetTevAlphaIn(GX_TEVSTAGE8, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+  GX_SetTevAlphaOp(GX_TEVSTAGE8, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+
+  GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
+  GX_Position2s16(0, 0);             GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 0.0f);
+  GX_Position2s16(64 * 16, 0);       GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(1.0f, 0.0f);
+  GX_Position2s16(64 * 16, 4 * 16);  GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(1.0f, 1.0f);
+  GX_Position2s16(0, 4 * 16);        GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 1.0f);
+  GX_End();
+
+  GX_DrawDone();
+
+  for (int i = 0; i != count; ++i) {
     Particle& p = *(pts + i);
     if (p.orbit) continue;
-
-    p.vy += p.g * dt;
-    float vxEff = p.vx;
-    if (p.wave > 0.001f) {
-      vxEff += sinf(p.age * p.wave) * 40.0f;
-    }
-
-    const float vel[2] = {vxEff, p.vy};
-    asm volatile (
-      "psq_l     0, 0(%0), 0, 0\n\t"
-      "psq_l     1, 0(%1), 0, 0\n\t"
-      "ps_madds0 0, 1, %2, 0\n\t"
-      "psq_st    0, 0(%0), 0, 0\n\t"
-      :
-      : "r"(&p.x), "r"(vel), "f"(dt)
-      : "fr0", "fr1", "memory"
-    );
+    GXColor colX = {0, 0, 0, 0}, colY = {0, 0, 0, 0};
+    GX_PeekARGB((u16)(i * 2 + 0), 0, &colX);
+    GX_PeekARGB((u16)(i * 2 + 1), 0, &colY);
+    const int x16 = ((int)colX.g << 8) | (int)colX.r;
+    const int y16 = ((int)colY.g << 8) | (int)colY.r;
+    p.x = (float)(x16 - 32768 - 3904) / kScale;
+    if (p.wave > 0.001f) p.x += sinf(p.age * p.wave) * 40.0f * dt;
+    p.y = (float)(y16 - 32768 - 3904) / kScale;
+    p.vx = ((float)((int)colX.b - 192) / kScale) * invDt;
+    p.vy = ((float)((int)colY.b - 192) / kScale) * invDt;
   }
+
+  GX_SetVtxDesc(GX_VA_TEX0, GX_NONE);
+  GX_SetNumTevStages(1);
+  GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+  GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+  GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+  GX_Position2s16(0, 0);             GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(128 * 16, 0);      GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(128 * 16, 8 * 16); GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(0, 8 * 16);        GX_Color4u8(10, 12, 20, 255);
+  GX_End();
+
+  GX_LoadProjectionMtx(s_proj, GX_ORTHOGRAPHIC);
+  gxRestoreState();
 }
 
 } // namespace lura
