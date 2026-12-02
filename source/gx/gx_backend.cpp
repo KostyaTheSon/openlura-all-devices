@@ -439,27 +439,35 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     s_tevPartReady = true;
   }
 
-  // Q11.5 fixed-point: range [-1024, +1024) px at 1/32 px resolution; 2 columns per particle (X, Y)
+  // Full TEV kinematics (Q11.5): R:G = 16-bit pos, B = 8-bit velocity step (+128 bias) + gravity impulse
   constexpr float kScale = 32.0f;
+  const float invDt = (dt > 1e-5f) ? (1.0f / dt) : 60.0f;
   for (int i = 0; i < count; ++i) {
     Particle& p = pts[i];
-    float dx = 0.0f, dy = 0.0f;
-    if (!p.orbit) {
-      p.vy += p.g * dt;
-      dx = p.vx * dt + ((p.wave > 0.001f) ? sinf(p.age * p.wave) * 40.0f * dt : 0.0f);
-      dy = p.vy * dt;
-    }
     int x16 = (int)lrintf(p.x * kScale) + 32768;
     int y16 = (int)lrintf(p.y * kScale) + 32768;
     if (x16 < 1) x16 = 1; else if (x16 > 65534) x16 = 65534;
     if (y16 < 1) y16 = 1; else if (y16 > 65534) y16 = 65534;
-    int dx16 = ((int)lrintf(dx * kScale) + 4096) & 0xFFFF;
-    int dy16 = ((int)lrintf(dy * kScale) + 4096) & 0xFFFF;
 
-    packPartTile(s_tevPartInA, i * 2 + 0, (u8)(x16 & 0xFF), (u8)(x16 >> 8), 0, 255);
-    packPartTile(s_tevPartInA, i * 2 + 1, (u8)(y16 & 0xFF), (u8)(y16 >> 8), 0, 255);
+    const float waveDx = (!p.orbit && p.wave > 0.001f) ? (sinf(p.age * p.wave) * 40.0f * dt) : 0.0f;
+    const float gStepF = (!p.orbit) ? (p.g * dt * dt * kScale) : 0.0f;
+    int vxB = (int)lrintf(p.vx * dt * kScale) + 128;
+    int vyB = (int)lrintf(p.vy * dt * kScale) + 128;
+    if (vxB < 0) vxB = 0; else if (vxB > 255) vxB = 255;
+    if (vyB < 0) vyB = 0; else if (vyB > 255) vyB = 255;
+    int gyB = (int)lrintf(gStepF);
+    if (gyB < 0) gyB = 0; else if (gyB > 127) gyB = 127;
+
+    // Position delta uses current velocity + gravity impulse + wave drift (+4096 bias)
+    const float stepX = (float)(vxB - 128) + waveDx * kScale;
+    const float stepY = (float)(vyB - 128 + gyB);
+    int dx16 = ((int)lrintf(stepX) + 4096) & 0xFFFF;
+    int dy16 = ((int)lrintf(stepY) + 4096) & 0xFFFF;
+
+    packPartTile(s_tevPartInA, i * 2 + 0, (u8)(x16 & 0xFF), (u8)(x16 >> 8), (u8)vxB, 255);
+    packPartTile(s_tevPartInA, i * 2 + 1, (u8)(y16 & 0xFF), (u8)(y16 >> 8), (u8)vyB, 255);
     packPartTile(s_tevPartInB, i * 2 + 0, (u8)(dx16 & 0xFF), (u8)(dx16 >> 8), 0, 0);
-    packPartTile(s_tevPartInB, i * 2 + 1, (u8)(dy16 & 0xFF), (u8)(dy16 >> 8), 0, 0);
+    packPartTile(s_tevPartInB, i * 2 + 1, (u8)(dy16 & 0xFF), (u8)(dy16 >> 8), (u8)gyB, 0);
   }
 
   DCFlushRange(s_tevPartInA, sizeof(s_tevPartInA));
@@ -560,6 +568,8 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     const int y16 = ((int)colY.g << 8) | (int)colY.r;
     p.x = (float)(x16 - 32768 - 4096) / kScale;
     p.y = (float)(y16 - 32768 - 4096) / kScale;
+    p.vx = ((float)((int)colX.b - 128) / kScale) * invDt;
+    p.vy = ((float)((int)colY.b - 128) / kScale) * invDt;
   }
 
   // Erase the 64x4 scratch rectangle back to scene background
