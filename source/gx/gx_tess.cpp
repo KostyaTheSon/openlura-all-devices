@@ -11,11 +11,11 @@ using lura::Vec2;
 static std::array<GXTexObj, 2> s_radTexObj;
 alignas(32) static std::array<std::array<u8, 128 * 128>, 2> s_radTexData;
 
-struct TLTemplateVtx {
+struct BezTemplateVtx {
     u8 mtxIdx;
-    float lx, ly;
+    s16 lx, ly;
 };
-static std::array<TLTemplateVtx, 30> s_bezTemplate;
+static std::array<BezTemplateVtx, 30> s_bezTemplate;
 
 extern "C" void gxRestoreState();
 
@@ -26,6 +26,42 @@ static inline float fastInvSqrt(float x) {
     return est * (1.5f - 0.5f * x * est * est);
 }
 
+struct alignas(8) PS2 {
+    float x, y;
+};
+
+static inline PS2 psEvalBezier(PS2 p0, PS2 p1, PS2 p2, float t, PS2* outTan) {
+    float u = 1.0f - t;
+    float uu = u * u;
+    float ut2 = 2.0f * u * t;
+    float tt = t * t;
+    float u2 = 2.0f * u;
+    float t2 = 2.0f * t;
+    PS2 pos, tan;
+    asm volatile (
+        "psq_l   0, 0(%[p0]), 0, 0\n\t"
+        "psq_l   1, 0(%[p1]), 0, 0\n\t"
+        "psq_l   2, 0(%[p2]), 0, 0\n\t"
+        "ps_muls0 3, 0, %[uu]\n\t"
+        "ps_madds0 3, 1, %[ut2], 3\n\t"
+        "ps_madds0 3, 2, %[tt], 3\n\t"
+        "psq_st  3, 0(%[pos]), 0, 0\n\t"
+        "ps_sub  4, 1, 0\n\t"
+        "ps_sub  5, 2, 1\n\t"
+        "ps_muls0 4, 4, %[u2]\n\t"
+        "ps_madds0 4, 5, %[t2], 4\n\t"
+        "psq_st  4, 0(%[tan]), 0, 0\n\t"
+        :
+        : [p0]"r"(&p0), [p1]"r"(&p1), [p2]"r"(&p2),
+          [pos]"r"(&pos), [tan]"r"(&tan),
+          [uu]"f"(uu), [ut2]"f"(ut2), [tt]"f"(tt),
+          [u2]"f"(u2), [t2]"f"(t2)
+        : "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "memory"
+    );
+    *outTan = tan;
+    return pos;
+}
+
 static void bakeRadial128(int slot, const GradStop* stops, int stopCount) {
     for (int y = 0; y < 128; ++y) {
         float v = ((float)y + 0.5f) / 64.0f - 1.0f;
@@ -34,7 +70,6 @@ static void bakeRadial128(int slot, const GradStop* stops, int stopCount) {
             float r = std::sqrt(u * u + v * v);
             float a = (r >= 1.0f) ? 0.0f : lura::gradAlpha(stops, stopCount, r);
             if (slot == 0 && r < 1.0f) {
-                // Гладкий косинусный спад на самом краю, чтобы не было границы с фоном
                 float edge = std::cos(r * 1.5707963f);
                 a *= edge * 0.65f + 0.35f;
             }
@@ -62,27 +97,29 @@ void gxTessInit() {
                          0.0f, 0.0f, 0.0f, GX_FALSE, GX_FALSE, GX_ANISO_1);
     }
 
+    GX_SetVtxAttrFmt(GX_VTXFMT2, GX_VA_POS, GX_POS_XY, GX_S16, 12);
+
     int idx = 0;
     const float pi = 3.14159265f;
     for (int s = 0; s < 3; ++s) {
         float ang = pi * (1.0f - 0.5f * ((float)s / 3.0f));
-        float cx = std::cos(ang), sy = std::sin(ang);
-        s_bezTemplate.at(idx++) = {GX_PNMTX1, cx, -sy};
-        s_bezTemplate.at(idx++) = {GX_PNMTX1, cx,  sy};
+        s16 cx = (s16)lrintf(std::cos(ang) * 4096.0f);
+        s16 sy = (s16)lrintf(std::sin(ang) * 4096.0f);
+        s_bezTemplate[idx++] = {GX_PNMTX1, cx, (s16)-sy};
+        s_bezTemplate[idx++] = {GX_PNMTX1, cx, sy};
     }
     for (int i = 0; i < 9; ++i) {
         u8 mtx = (u8)(GX_PNMTX1 + i * 3);
-        s_bezTemplate.at(idx++) = {mtx, 0.0f, -1.0f};
-        s_bezTemplate.at(idx++) = {mtx, 0.0f,  1.0f};
+        s_bezTemplate[idx++] = {mtx, 0, -4096};
+        s_bezTemplate[idx++] = {mtx, 0,  4096};
     }
     for (int s = 1; s <= 3; ++s) {
         float ang = pi * 0.5f * (1.0f - ((float)s / 3.0f));
-        float cx = std::cos(ang), sy = std::sin(ang);
-        s_bezTemplate.at(idx++) = {GX_PNMTX9, cx, -sy};
-        s_bezTemplate.at(idx++) = {GX_PNMTX9, cx,  sy};
+        s16 cx = (s16)lrintf(std::cos(ang) * 4096.0f);
+        s16 sy = (s16)lrintf(std::sin(ang) * 4096.0f);
+        s_bezTemplate[idx++] = {GX_PNMTX9, cx, (s16)-sy};
+        s_bezTemplate[idx++] = {GX_PNMTX9, cx, sy};
     }
-
-    GX_SetVtxAttrFmt(GX_VTXFMT2, GX_VA_POS, GX_POS_XY, GX_F32, 0);
 }
 
 void gxTessDrawRadialBatch(const SceneVertex* verts, u32 count) {
@@ -101,7 +138,7 @@ void gxTessDrawRadialBatch(const SceneVertex* verts, u32 count) {
             const SceneVertex& v = verts[i + k];
             float u = (k == 1 || k == 2) ? 1.0f : 0.0f;
             float w = (k == 2 || k == 3) ? 1.0f : 0.0f;
-            GX_Position2f32(v.x, v.y);
+            GX_Position2s16((s16)lrintf(v.x * 16.0f), (s16)lrintf(v.y * 16.0f));
             GX_Color1u32(*reinterpret_cast<const u32*>(&v.r));
             GX_TexCoord2f32(u, w);
         }
@@ -134,34 +171,33 @@ void gxTessDrawBezierBatch(const SceneVertex* verts, u32 count) {
 
         float dx0 = p0.x - p1.x, dy0 = p0.y - p1.y;
         float inv0 = fastInvSqrt(dx0 * dx0 + dy0 * dy0);
-        float p0x = p0.x + dx0 * inv0 * (r * 0.65f);
-        float p0y = p0.y + dy0 * inv0 * (r * 0.65f);
+        PS2 ps0 = {p0.x + dx0 * inv0 * (r * 0.65f), p0.y + dy0 * inv0 * (r * 0.65f)};
+        PS2 ps1 = {p1.x, p1.y};
+        PS2 ps2 = {p2.x, p2.y};
 
         GXColor kc = {p0.r, p0.g, p0.b, p0.a};
         GX_SetTevKColor(GX_KCOLOR0, kc);
 
         for (int s = 0; s < 9; ++s) {
             float t = (float)s * 0.125f;
-            float u = 1.0f - t;
-            float bx = u * u * p0x + 2.0f * u * t * p1.x + t * t * p2.x;
-            float by = u * u * p0y + 2.0f * u * t * p1.y + t * t * p2.y;
-            float tx = 2.0f * (u * (p1.x - p0x) + t * (p2.x - p1.x));
-            float ty = 2.0f * (u * (p1.y - p0y) + t * (p2.y - p1.y));
-            float invLen = fastInvSqrt(tx * tx + ty * ty);
-            if (invLen > 0.0f) { tx *= invLen; ty *= invLen; } else { tx = 1.0f; ty = 0.0f; }
+            PS2 tan;
+            PS2 pos = psEvalBezier(ps0, ps1, ps2, t, &tan);
+            float invLen = fastInvSqrt(tan.x * tan.x + tan.y * tan.y);
+            float tx, ty;
+            if (invLen > 0.0f) { tx = tan.x * invLen; ty = tan.y * invLen; } else { tx = 1.0f; ty = 0.0f; }
             float nx = -ty, ny = tx;
 
             Mtx m;
             guMtxIdentity(m);
-            guMtxRowCol(m, 0, 0) = tx * r; guMtxRowCol(m, 0, 1) = nx * r; guMtxRowCol(m, 0, 3) = bx;
-            guMtxRowCol(m, 1, 0) = ty * r; guMtxRowCol(m, 1, 1) = ny * r; guMtxRowCol(m, 1, 3) = by;
+            guMtxRowCol(m, 0, 0) = tx * r; guMtxRowCol(m, 0, 1) = nx * r; guMtxRowCol(m, 0, 3) = pos.x;
+            guMtxRowCol(m, 1, 0) = ty * r; guMtxRowCol(m, 1, 1) = ny * r; guMtxRowCol(m, 1, 3) = pos.y;
             GX_LoadPosMtxImm(m, (u32)(GX_PNMTX1 + s * 3));
         }
 
-        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT2, (u16)s_bezTemplate.size());
-        for (const auto& tv : s_bezTemplate) {
-            GX_MatrixIndex1x8(tv.mtxIdx);
-            GX_Position2f32(tv.lx, tv.ly);
+        GX_Begin(GX_TRIANGLESTRIP, GX_VTXFMT2, 30);
+        for (int k = 0; k < 30; ++k) {
+            GX_MatrixIndex1x8(s_bezTemplate[k].mtxIdx);
+            GX_Position2s16(s_bezTemplate[k].lx, s_bezTemplate[k].ly);
         }
         GX_End();
     }

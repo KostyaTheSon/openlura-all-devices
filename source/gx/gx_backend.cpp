@@ -107,9 +107,9 @@ static void setupRenderState() {
   buildFontTexture();
 
   // single unified fmt1: pos2f + st2f + rgba8 (zero mid-frame pipeline changes)
-  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XY, GX_S16, 4);
   GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
-  GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XY, GX_F32, 0);
+  GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_POS, GX_POS_XY, GX_S16, 4);
   GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
   GX_SetVtxAttrFmt(GX_VTXFMT1, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
 
@@ -184,7 +184,7 @@ static void drawCursor() {
       for (int i = 0; i < 3; ++i) {
         const float x = cx + (tri[i][0] * ps.scale + ps.dx) * k;
         const float y = cy + (tri[i][1] * ps.scale + ps.dy) * k;
-        GX_Position2f32(x, y);
+        GX_Position2s16((s16)lrintf(x * 16.0f), (s16)lrintf(y * 16.0f));
         GX_Color4u8(ps.r, ps.g, ps.b, ps.a);
         GX_TexCoord2f32(0.5f, 0.5f);
       }
@@ -351,14 +351,14 @@ void gxSubmitScene(const Scene& sc) {
     if (wantText) {
       GX_Begin(prim, GX_VTXFMT1, p.count);
       for (u32 k = 0; k < p.count; ++k, ++v) {
-        GX_Position2f32(v->x, v->y);
+        GX_Position2s16((s16)lrintf(v->x * 16.0f), (s16)lrintf(v->y * 16.0f));
         GX_Color1u32(*reinterpret_cast<const u32*>(&v->r));
         GX_TexCoord2f32(v->u, v->v);
       }
     } else {
       GX_Begin(prim, GX_VTXFMT0, p.count);
       for (u32 k = 0; k < p.count; ++k, ++v) {
-        GX_Position2f32(v->x, v->y);
+        GX_Position2s16((s16)lrintf(v->x * 16.0f), (s16)lrintf(v->y * 16.0f));
         GX_Color1u32(*reinterpret_cast<const u32*>(&v->r));
       }
     }
@@ -570,10 +570,10 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
   GX_SetTevAlphaOp(GX_TEVSTAGE10, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 
   GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
-  GX_Position2f32(0.0f, 0.0f);  GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 0.0f);
-  GX_Position2f32(64.0f, 0.0f); GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(1.0f, 0.0f);
-  GX_Position2f32(64.0f, 4.0f); GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(1.0f, 1.0f);
-  GX_Position2f32(0.0f, 4.0f);  GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 1.0f);
+  GX_Position2s16(0, 0);          GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 0.0f);
+  GX_Position2s16(64 * 16, 0);    GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(1.0f, 0.0f);
+  GX_Position2s16(64 * 16, 4 * 16); GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(1.0f, 1.0f);
+  GX_Position2s16(0, 4 * 16);     GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 1.0f);
   GX_End();
 
   GX_DrawDone();
@@ -599,10 +599,10 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
   GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
   GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
   GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
-  GX_Position2f32(0.0f, 0.0f);   GX_Color4u8(10, 12, 20, 255);
-  GX_Position2f32(128.0f, 0.0f); GX_Color4u8(10, 12, 20, 255);
-  GX_Position2f32(128.0f, 8.0f); GX_Color4u8(10, 12, 20, 255);
-  GX_Position2f32(0.0f, 8.0f);   GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(0, 0);           GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(128 * 16, 0);    GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(128 * 16, 8 * 16); GX_Color4u8(10, 12, 20, 255);
+  GX_Position2s16(0, 8 * 16);      GX_Color4u8(10, 12, 20, 255);
   GX_End();
 
   GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
