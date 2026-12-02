@@ -130,6 +130,7 @@ void gxTessDrawRadialBatch(const SceneVertex* verts, u32 count) {
     for (u32 i = 0; i + 3 < count; i += 4) {
         int slot = (verts[i].v > 0.5f) ? 1 : 0;
         if (slot != curSlot) {
+            GX_InvalidateTexAll();
             GX_LoadTexObj(&s_radTexObj.at(slot), GX_TEXMAP0);
             curSlot = slot;
         }
@@ -202,10 +203,5 @@ void gxTessDrawBezierBatch(const SceneVertex* verts, u32 count) {
         GX_End();
     }
 
-    GX_ClearVtxDesc();
-    GX_SetVtxDesc(GX_VA_POS,  GX_DIRECT);
-    GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
-    GX_SetVtxDesc(GX_VA_TEX0, GX_DIRECT);
-    GX_SetCurrentMtx(GX_PNMTX0);
     gxRestoreState();
 }
