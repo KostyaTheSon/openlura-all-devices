@@ -7,6 +7,10 @@
  * deterministic for showcase recording); REDUCED is always false on Wii.
  */
 #include "lura.h"
+#ifdef OPENLURA_WII
+extern "C" void gxTevStepParticles(void* particles, int count, float dt);
+#endif
+
 #include <cmath>
 #include <cstring>
 #include <cstdio>
@@ -748,15 +752,20 @@ void Face::updateParticles(float dt) {
       p.x = 500.0f + cosf(p.a) * 250.0f;
       p.y = 155.0f + sinf(p.a) * 55.0f;
     } else {
+#ifndef OPENLURA_WII
       p.vy += p.g * dt;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       if (p.wave > 0.001f) p.x += sinf(p.age * p.wave) * 40.0f * dt;
+#endif
     }
     p.rot += p.vr * dt;
     particles[writeIdx++] = p;
   }
   nParticles = writeIdx;
+#ifdef OPENLURA_WII
+  gxTevStepParticles(particles, nParticles, dt);
+#endif
 #endif
 
   float pLvl[P_COUNT];

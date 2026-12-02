@@ -35,5 +35,7 @@ void gxEndFrame();
 // of the scene by gxSubmitScene(). When the IR fix flickers out, the cursor
 // lingers for a few frames at its last position instead of blinking.
 void gxSetCursor(float fx, float fy, bool visible);
+extern "C" void gxTevStepParticles(void* particles, int count, float dt);
+
 
 } // namespace lura
