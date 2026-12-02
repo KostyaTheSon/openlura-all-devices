@@ -449,7 +449,6 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     if (x16 < 1) x16 = 1; else if (x16 > 65534) x16 = 65534;
     if (y16 < 1) y16 = 1; else if (y16 > 65534) y16 = 65534;
 
-    const float waveDx = (!p.orbit && p.wave > 0.001f) ? (sinf(p.age * p.wave) * 40.0f * dt) : 0.0f;
     const float gStepF = (!p.orbit) ? (p.g * dt * dt * kScale) : 0.0f;
     int vxB = (int)lrintf(p.vx * dt * kScale) + 128;
     int vyB = (int)lrintf(p.vy * dt * kScale) + 128;
@@ -458,8 +457,8 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     int gyB = (int)lrintf(gStepF);
     if (gyB < 0) gyB = 0; else if (gyB > 127) gyB = 127;
 
-    // Constant bias 3840 (0x0F00) + wave drift; TEV itself adds REG0.b (v_new + 128) into pos16!
-    int dx16 = ((int)lrintf(waveDx * kScale) + 3840) & 0xFFFF;
+    // Constant bias 3840 (0x0F00) with zero low-byte offset so REG0.r + REG1.r <= 510!
+    int dx16 = 3840;
     int dy16 = 3840;
 
     packPartTile(s_tevPartInA, i * 2 + 0, (u8)(x16 & 0xFF), (u8)(x16 >> 8), (u8)vxB, 255);
@@ -522,11 +521,11 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
 
   // Stage 2b: REG1.r += TEX1.b (adds gravity impulse g_step directly in R via SWAP1!)
   GX_SetNumTevStages(11);
-  GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
-  GX_SetTevSwapMode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP1);
-  GX_SetTevKColorSel(GX_TEVSTAGE4, GX_TEV_KCSEL_K3);
-  GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_C1);
-  GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+  GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
+  GX_SetTevSwapMode(GX_TEVSTAGE3, GX_TEV_SWAP0, GX_TEV_SWAP1);
+  GX_SetTevKColorSel(GX_TEVSTAGE3, GX_TEV_KCSEL_K3);
+  GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_KONST, GX_CC_C1);
+  GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
   GX_SetTevSwapMode(GX_TEVSTAGE4, GX_TEV_SWAP0, GX_TEV_SWAP0);
 
   // Stage 3: REG2 = 255 - REG1.r (8-bit complement 255 - (v_new+128))
@@ -577,8 +576,6 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
   GX_Position2f32(0.0f, 4.0f);  GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 1.0f);
   GX_End();
 
-  GX_SetTexCopySrc(0, 0, 64, 4);
-  GX_SetTexCopyDst(64, 4, GX_TF_RGBA8, GX_FALSE);
   GX_DrawDone();
 
   for (int i = 0; i < count; ++i) {
@@ -590,6 +587,7 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     const int x16 = ((int)colX.g << 8) | (int)colX.r;
     const int y16 = ((int)colY.g << 8) | (int)colY.r;
     p.x = (float)(x16 - 32768 - 3968) / kScale;
+    if (p.wave > 0.001f) p.x += sinf(p.age * p.wave) * 40.0f * dt;
     p.y = (float)(y16 - 32768 - 3968) / kScale;
     p.vx = ((float)((int)colX.b - 128) / kScale) * invDt;
     p.vy = ((float)((int)colY.b - 128) / kScale) * invDt;
