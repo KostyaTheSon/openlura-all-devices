@@ -335,19 +335,19 @@ void Demo::render(Scene& s) {
   char hudL[64], hudR[64];
 #ifdef OPENLURA_VC4
   if (g_vc4RawFps > 0)
-    snprintf(hudL, sizeof(hudL), "VC IV · %d FPS (RAW %d)", (int)(s_fpsSmooth + 0.5f), g_vc4RawFps);
+    snprintf(hudL, sizeof(hudL), "VC IV · %d FPS (Uncapped FPS: %d)", (int)(s_fpsSmooth + 0.5f), g_vc4RawFps);
   else
     snprintf(hudL, sizeof(hudL), "VC IV · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_TIZEN)
   if (g_tizenRawFps > 0)
-    snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS (RAW %d)", (int)(s_fpsSmooth + 0.5f), g_tizenRawFps);
+    snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS (Uncapped FPS: %d)", (int)(s_fpsSmooth + 0.5f), g_tizenRawFps);
   else
     snprintf(hudL, sizeof(hudL), "Tizen 5 · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_UEFI)
   snprintf(hudL, sizeof(hudL), "UEFI GOP · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #elif defined(OPENLURA_WII)
   if (g_wiiRawFps > 0)
-    snprintf(hudL, sizeof(hudL), "Wii GX · %d FPS (RAW %d)", (int)(s_fpsSmooth + 0.5f), g_wiiRawFps);
+    snprintf(hudL, sizeof(hudL), "Wii GX · %d FPS (Uncapped FPS: %d)", (int)(s_fpsSmooth + 0.5f), g_wiiRawFps);
   else
     snprintf(hudL, sizeof(hudL), "Wii GX · %d FPS", (int)(s_fpsSmooth + 0.5f));
 #else
