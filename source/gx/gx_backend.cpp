@@ -453,8 +453,8 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     int y16 = (int)lrintf(p.y * kScale) + 32768;
     if (x16 < 1) x16 = 1; else if (x16 > 65534) x16 = 65534;
     if (y16 < 1) y16 = 1; else if (y16 > 65534) y16 = 65534;
-    int dx16 = ((int)lrintf(dx * kScale)) & 0xFFFF;
-    int dy16 = ((int)lrintf(dy * kScale)) & 0xFFFF;
+    int dx16 = ((int)lrintf(dx * kScale) + 4096) & 0xFFFF;
+    int dy16 = ((int)lrintf(dy * kScale) + 4096) & 0xFFFF;
 
     packPartTile(s_tevPartInA, i * 2 + 0, (u8)(x16 & 0xFF), (u8)(x16 >> 8), 0, 255);
     packPartTile(s_tevPartInA, i * 2 + 1, (u8)(y16 & 0xFF), (u8)(y16 >> 8), 0, 255);
@@ -483,11 +483,14 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
 
   GX_LoadTexObj(&s_tevPartTexA, GX_TEXMAP0);
   GX_LoadTexObj(&s_tevPartTexB, GX_TEXMAP1);
-  GX_SetNumTevStages(6);
+  GX_SetNumTevStages(7);
 
-  // K0 = {255, 1, 0, 255}: R=255 wraps low byte on overflow, G=1 adds carry to high byte
-  GXColor kCarry = {255, 1, 0, 255};
+  GXColor kCarry  = {255, 1, 0, 255};
+  GXColor kOneR   = {1, 0, 0, 255};
+  GXColor kTwoG   = {0, 2, 0, 255};
   GX_SetTevKColor(GX_KCOLOR0, kCarry);
+  GX_SetTevKColor(GX_KCOLOR1, kOneR);
+  GX_SetTevKColor(GX_KCOLOR2, kTwoG);
 
   // Stage 0: REG0 = TEX0 (R=lo, G=hi)
   GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLORNULL);
@@ -505,28 +508,36 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
   GX_SetTevColorIn(GX_TEVSTAGE2, GX_CC_C0, GX_CC_C1, GX_CC_KONST, GX_CC_ZERO);
   GX_SetTevColorOp(GX_TEVSTAGE2, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG2);
 
-  // Stage 3: REG0 = REG0 + TEX1 (unclamped sum in s10 register)
+  // Stage 3: REG0 = REG0 + TEX1 (unclamped sum)
   GX_SetTevOrder(GX_TEVSTAGE3, GX_TEXCOORD0, GX_TEXMAP1, GX_COLORNULL);
   GX_SetTevColorIn(GX_TEVSTAGE3, GX_CC_ZERO, GX_CC_TEXC, GX_CC_ONE, GX_CC_C0);
   GX_SetTevColorOp(GX_TEVSTAGE3, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVREG0);
 
-  // Stage 4: REG0.r -= REG2.r (wraps low byte into [0..255] on overflow)
+  // Stage 4: REG0 -= REG2 (R -= 255, G -= 1 on overflow)
   GX_SetTevOrder(GX_TEVSTAGE4, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
   GX_SetTevColorIn(GX_TEVSTAGE4, GX_CC_C2, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
   GX_SetTevColorOp(GX_TEVSTAGE4, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, GX_FALSE, GX_TEVREG0);
 
-  // Stage 5: TEVPREV.r = REG0.r, TEVPREV.g = REG0.g + REG2.g (both strictly in [0..255]!)
+  // Stage 5: REG1 = (REG2.r > 0) ? {1, 0, 0, 0} : 0
   GX_SetTevOrder(GX_TEVSTAGE5, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
-  GX_SetTevKAlphaSel(GX_TEVSTAGE5, GX_TEV_KASEL_K0_A);
-  // Zero out REG2.r before adding REG2.g by passing REG2 through COMP_G8_EQ? Simpler: C0 + (C2 & {0,1,0})
-  // Even simpler: Stage 4 already subtracted 255 from R; add K1={0,1,0,0} when REG2.g > 0:
-  GXColor kCarryG = {0, 1, 0, 255};
-  GX_SetTevKColor(GX_KCOLOR1, kCarryG);
   GX_SetTevKColorSel(GX_TEVSTAGE5, GX_TEV_KCSEL_K1);
-  GX_SetTevColorIn(GX_TEVSTAGE5, GX_CC_C2, GX_CC_ZERO, GX_CC_KONST, GX_CC_C0);
-  GX_SetTevColorOp(GX_TEVSTAGE5, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
-  GX_SetTevAlphaIn(GX_TEVSTAGE5, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
-  GX_SetTevAlphaOp(GX_TEVSTAGE5, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+  GX_SetTevColorIn(GX_TEVSTAGE5, GX_CC_C2, GX_CC_ZERO, GX_CC_KONST, GX_CC_ZERO);
+  GX_SetTevColorOp(GX_TEVSTAGE5, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG1);
+
+  // Stage 6: REG0 -= REG1 (completes exact -256 wrap in R)
+  GX_SetTevOrder(GX_TEVSTAGE6, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+  GX_SetTevColorIn(GX_TEVSTAGE6, GX_CC_C1, GX_CC_ZERO, GX_CC_ZERO, GX_CC_C0);
+  GX_SetTevColorOp(GX_TEVSTAGE6, GX_TEV_SUB, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVREG0);
+
+  // Stage 7: TEVPREV = REG0 + ((REG2.r > 0) ? {0, 2, 0, 0} : 0) (adds +1 net carry to G)
+  GX_SetNumTevStages(8);
+  GX_SetTevOrder(GX_TEVSTAGE7, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLORNULL);
+  GX_SetTevKColorSel(GX_TEVSTAGE7, GX_TEV_KCSEL_K2);
+  GX_SetTevKAlphaSel(GX_TEVSTAGE7, GX_TEV_KASEL_K2_A);
+  GX_SetTevColorIn(GX_TEVSTAGE7, GX_CC_C2, GX_CC_ZERO, GX_CC_KONST, GX_CC_C0);
+  GX_SetTevColorOp(GX_TEVSTAGE7, GX_TEV_COMP_R8_GT, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
+  GX_SetTevAlphaIn(GX_TEVSTAGE7, GX_CA_ZERO, GX_CA_ZERO, GX_CA_ZERO, GX_CA_KONST);
+  GX_SetTevAlphaOp(GX_TEVSTAGE7, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 
   GX_Begin(GX_QUADS, GX_VTXFMT1, 4);
   GX_Position2f32(0.0f, 0.0f);  GX_Color4u8(255, 255, 255, 255); GX_TexCoord2f32(0.0f, 0.0f);
@@ -547,8 +558,8 @@ extern "C" void gxTevStepParticles(void* particlesPtr, int count, float dt) {
     GX_PeekARGB((u16)(i * 2 + 1), 0, &colY);
     const int x16 = ((int)colX.g << 8) | (int)colX.r;
     const int y16 = ((int)colY.g << 8) | (int)colY.r;
-    p.x = (float)(x16 - 32768) / kScale;
-    p.y = (float)(y16 - 32768) / kScale;
+    p.x = (float)(x16 - 32768 - 4096) / kScale;
+    p.y = (float)(y16 - 32768 - 4096) / kScale;
   }
 
   // Erase the 64x4 scratch rectangle back to scene background
