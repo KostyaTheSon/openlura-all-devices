@@ -130,7 +130,8 @@ static void emitCap(Scene& s, Vec2 p, Vec2 dir, float w2, RGBA col, Vec2 eL = {0
   const int SEG = 7;
 #endif
   Vec2 n = perp(dir);
-  Vec2 e0 = vadd(p, vmul(n, w2)), e1 = vsub(p, vmul(n, w2));
+  Vec2 e0 = hasEnds ? eL : vadd(p, vmul(n, w2));
+  Vec2 e1 = hasEnds ? eR : vsub(p, vmul(n, w2));
   float ad = atan2f(dir.y, dir.x);
   if (!s.begin(PRIM_TRI_FAN, SEG + 2)) return;
   s.vert(p.x, p.y, col.r, col.g, col.b, col.a);
@@ -174,9 +175,6 @@ static void emitJoinFan(Scene& s, Vec2 p, Vec2 nIn, Vec2 nOut, float cross, floa
 
 #endif
 
-#if defined(OPENLURA_NDS)
-
-#endif
 void strokePath(Scene& s, const Vec2* ptsIn, int nIn, bool closed, float w, RGBA col) {
 #if defined(OPENLURA_NDS)
   if (nIn < 2 || w <= 0.02f || col.a == 0) return;
