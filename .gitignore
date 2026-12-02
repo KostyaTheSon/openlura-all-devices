@@ -22,3 +22,4 @@ OpenLura-Tizen5.wgt
 # UEFI build artifacts
 BOOTX64.EFI
 openlura-uefi.img
+openlura_dsi.nds
