@@ -22,4 +22,4 @@ void gxBeginWorkTimer();
 
 extern volatile int g_wiiRawFps;
 extern "C" void gxRestoreState();
-extern "C" void gxTevStepParticles(void* rawPts, int count, float dt);
+extern "C" void gxStepParticles(void* rawPts, int count, float dt);

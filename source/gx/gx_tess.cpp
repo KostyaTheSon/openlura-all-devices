@@ -117,8 +117,8 @@ void gxTessInit() {
         float ang = pi * 0.5f * (1.0f - ((float)s / 3.0f));
         s16 cx = (s16)lrintf(std::cos(ang) * 4096.0f);
         s16 sy = (s16)lrintf(std::sin(ang) * 4096.0f);
-        s_bezTemplate[idx++] = {GX_PNMTX9, cx, (s16)-sy};
-        s_bezTemplate[idx++] = {GX_PNMTX9, cx, sy};
+        s_bezTemplate[idx++] = {(u8)(GX_PNMTX1 + 8 * 3), cx, (s16)-sy};
+        s_bezTemplate[idx++] = {(u8)(GX_PNMTX1 + 8 * 3), cx, sy};
     }
 }
 

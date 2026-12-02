@@ -39,7 +39,7 @@ enum PartKind : int {
 // order must match the JS `rates` object iteration in updateParticles
 extern const int g_partKindOrder[PK_KIND_COUNT]; // {SPARKLE,HEARTS,ZZ,TEARS,NOTES,ORBIT,TILDE,SPLASH,FLAME,DREAM,CONFETTI}
 
-struct Particle {
+struct alignas(8) Particle {
   int kind = -1;        // PartKind
   int shape = 0;        // ShapeId (confetti picks a variant)
   float age = 0, life = 1;

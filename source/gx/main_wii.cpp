@@ -17,6 +17,7 @@ static void onSysPower() { g_powerOff = true; }
 static void onWpadPower(s32 /*chan*/) { g_powerOff = true; }
 
 static void powerOffConsole() {
+  WPAD_Rumble(WPAD_CHAN_0, 0);
   WPAD_Shutdown();
   GX_AbortFrame();
   VIDEO_SetBlack(TRUE);

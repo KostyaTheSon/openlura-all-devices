@@ -8,7 +8,7 @@
  */
 #include "lura.h"
 #ifdef OPENLURA_WII
-extern "C" void gxTevStepParticles(void* particles, int count, float dt);
+extern "C" void gxStepParticles(void* particles, int count, float dt);
 #endif
 
 #include <cmath>
@@ -764,7 +764,7 @@ void Face::updateParticles(float dt) {
   }
   nParticles = writeIdx;
 #ifdef OPENLURA_WII
-  gxTevStepParticles(particles, nParticles, dt);
+  gxStepParticles(particles, nParticles, dt);
 #endif
 #endif
 
